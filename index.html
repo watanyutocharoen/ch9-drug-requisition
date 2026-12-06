@@ -146,7 +146,18 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px 16px 30p
 table.t th.wk,table.t td.wk{background:#f6f8fb}
 table.t th.wk.cur,table.t td.wk.cur{background:#e6edfd}
 table.t th.mm,table.t td.mm{background:#f4f6e8}
-table.t td.note-c{font-size:12px;color:var(--muted);min-width:220px;max-width:340px;white-space:normal}
+table.t td.note-c{font-size:12px;color:var(--muted);min-width:180px;max-width:280px;white-space:normal}
+main.wide{max-width:none;padding:16px 20px}
+table.rv th{white-space:normal;line-height:1.25;font-size:12px;vertical-align:bottom;padding:7px 6px}
+table.rv td{padding:6px 6px;font-size:13.5px}
+table.rv .stk{position:sticky;left:0;background:#fff;z-index:2;box-shadow:1px 0 0 var(--line)}
+table.rv th.stk{z-index:4;background:#f4f7fd}
+table.rv td.nmc{min-width:190px;max-width:260px}
+table.rv td.nmc .nm{font-size:13px;line-height:1.3;margin-top:1px}
+table.rv td.nmc .sub{font-size:11.5px}
+table.rv th.qh{min-width:120px}
+table.rv tr:hover td.stk{background:#f8faff}
+.bed{font-variant-numeric:tabular-nums}
 /* print */
 #print{display:none}
 @media print{
@@ -205,8 +216,21 @@ const $ = (s, el=document) => el.querySelector(s);
 const $$ = (s, el=document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = v => { if (v === null || v === undefined || v === '') return ''; const n = Number(v); return Number.isFinite(n) ? n.toLocaleString('th-TH', {maximumFractionDigits:2}) : esc(v); };
-const thDate = d => { if (!d) return '-'; const x = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d); return isNaN(x) ? '-' : x.toLocaleDateString('th-TH', {day:'numeric', month:'short', year:'2-digit'}); };
-const thDateTime = d => { if (!d) return '-'; const x = new Date(d); return isNaN(x) ? '-' : x.toLocaleString('th-TH', {day:'numeric', month:'short', year:'2-digit', hour:'2-digit', minute:'2-digit'}); };
+// วันที่แสดงแบบ วว/ดด/ปปปป (พ.ศ.)
+const p2 = n => String(n).padStart(2, '0');
+const toD = d => { if (!d) return null; const x = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d); return isNaN(x) ? null : x; };
+const thDate = d => { const x = toD(d); return x ? `${p2(x.getDate())}/${p2(x.getMonth() + 1)}/${x.getFullYear() + 543}` : '-'; };
+const thDateTime = d => { const x = toD(d); return x ? `${thDate(d)} ${p2(x.getHours())}:${p2(x.getMinutes())}` : '-'; };
+const beStr = iso => iso ? thDate(iso) : '';
+// รับ "26/11/2569", "26/11/69", "26-11-2026" → "2026-11-26"
+function parseBE(s){
+  const m = String(s || '').trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/); if (!m) return null;
+  let d = +m[1], mo = +m[2], y = +m[3];
+  if (y < 100) y += 2500; if (y > 2400) y -= 543;
+  const x = new Date(y, mo - 1, d); if (x.getFullYear() !== y || x.getMonth() !== mo - 1 || x.getDate() !== d) return null;
+  return `${y}-${p2(mo)}-${p2(d)}`;
+}
+const dateBox = (attrs, iso, w = 130) => `<input type="text" class="bed" inputmode="numeric" placeholder="วว/ดด/ปปปป" maxlength="10" value="${beStr(iso)}" ${attrs} style="width:${w}px">`;
 const isoDate = d => { const z = new Date(d.getTime() - d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); };
 const ls = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} }, del(k){ try { localStorage.removeItem(k); } catch {} } };
 async function sha256(s){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join(''); }
@@ -277,7 +301,8 @@ function lineNote(l, q){
   return parts.join(' · ');
 }
 const ymd = d => d ? String(d).slice(0, 10) : '';
-const periodLabel = (s, e) => `${thDate(s)}–${thDate(e)}`;
+const periodLabel = (s, e) => `${thDate(s)} – ${thDate(e)}`;
+const periodHead = (s, e) => `${thDate(s)}<br><span style="font-weight:400">ถึง ${thDate(e)}</span>`;
 
 // ---------- routing ----------
 window.addEventListener('hashchange', render);
@@ -327,7 +352,7 @@ function shell(body, p = []){
     ${can('pharm') ? `<a href="#/mid" class="${p[0] === 'mid' ? 'on' : ''}">📋 วิธีคีย์ Mid app</a>` : ''}
     ${can('admin') ? `<a href="#/admin/roles" class="${p[0] === 'admin' ? 'on' : ''}">⚙︎ ตั้งค่าระบบ</a>` : ''}
   </nav>
-  <main>${body}</main>
+  <main class="${p[0] === 'round' ? 'wide' : ''}">${body}</main>
   <footer>Design &amp; Developed by ภก.วทัญญู โตเจริญนิรัติศัย</footer>`;
 }
 
@@ -762,7 +787,7 @@ async function newRoundView(roomHint){
       <label class="row" style="font-size:14px"><input type="checkbox" id="nsup"> รวมเวชภัณฑ์ (MEDSUPPLY)</label>
     </div>
     <div class="drop" id="dz"><input type="file" id="nf" multiple accept=".xls,.xlsx,.csv"><div><b>ลากไฟล์มาวางที่นี่</b> หรือ <u>กดเลือกไฟล์</u></div><div class="sub">.xls / .xlsx จาก Centrix · ห้องละไฟล์ หรือไฟล์เดียวหลายห้องก็ได้</div></div>
-    <div class="row" style="margin-top:10px" id="nrdw"><label class="f">วันที่เบิก (บนใบเบิก)<input type="date" id="rd" value="${isoDate(new Date())}"></label></div>
+    <div class="row" style="margin-top:10px" id="nrdw"><label class="f">วันที่เบิก (บนใบเบิก) <span class="sub">วว/ดด/ปปปป พ.ศ.</span>${dateBox('id="rd"', isoDate(new Date()), 150)}</label></div>
     <div class="note" id="nmh" style="margin-top:10px">โหมดสร้างรอบเบิก: ระบบคิดยอดเบิกจากยอดจ่าย + ยอดยกมา แล้วสร้างรอบให้ Substock ตรวจและอนุมัติ ห้องละ 1 รอบ</div>
   </div>
   <div id="ne"></div>`, bindNewRound];
@@ -840,7 +865,7 @@ async function drawEntries(){
     e.ok = !warn.length;
     return `<tr><td><b>${esc(e.file)}</b><div class="sub">${esc(e.store || '(ไม่มีชื่อ Store)')}${e.skipped ? ` · ข้ามเวชภัณฑ์ ${e.skipped}` : ''}</div></td>
       <td><select data-i="${i}" data-f="room">${roomOpt(e.room)}</select></td>
-      <td><input type="date" data-i="${i}" data-f="from" value="${e.from || ''}" style="width:140px"><br><input type="date" data-i="${i}" data-f="to" value="${e.to || ''}" style="width:140px;margin-top:4px"></td>
+      <td style="white-space:nowrap">${dateBox(`data-i="${i}" data-f="from"`, e.from)}<span class="sub"> ถึง </span>${dateBox(`data-i="${i}" data-f="to"`, e.to)}</td>
       <td class="n">${codes.length}${unk.length ? `<div class="sub" style="color:var(--bad)">ไม่มีหน่วยคลัง ${unk.length}</div>` : ''}</td>
       ${st.mode === 'round' ? `<td class="n">${calc ? `<b>${calc.req}</b>` : '-'}</td><td class="n">${calc ? calc.hold : '-'}</td><td class="n">${calc ? calc.up : '-'}</td><td class="n">${calc ? `${calc.carryN}${calc.moves ? `<div class="sub">ฉุกเฉิน/คืน ${calc.moves}</div>` : ''}` : '-'}</td>` : ''}
       <td>${warn.length ? warn.map(w => `<div class="sub" style="color:var(--bad)">• ${esc(w)}</div>`).join('') : '<span class="chip st-received">พร้อม</span>'}</td>
@@ -866,7 +891,12 @@ async function drawEntries(){
   <div class="card"><div class="row"><span class="grow sub">${allOk ? '' : 'แก้รายการที่มีเครื่องหมายสีแดงก่อน'}</span>
     <button class="btn pri" id="nsub" ${allOk ? '' : 'disabled'}>${st.mode === 'round' ? `สร้างรอบเบิก ${st.entries.length} ห้อง →` : `บันทึกยอดใช้ย้อนหลัง ${st.entries.length} ชุด`}</button></div>
     <div id="nres"></div></div>`;
-  $$('#neb [data-f]').forEach(inp => inp.onchange = async () => { const e = st.entries[+inp.dataset.i]; e[inp.dataset.f] = inp.value; await drawEntries(); });
+  $$('#neb [data-f]').forEach(inp => inp.onchange = async () => {
+    const e = st.entries[+inp.dataset.i];
+    if (inp.classList.contains('bed')){ const v = parseBE(inp.value); if (!v){ toast('วันที่ไม่ถูกต้อง ใส่แบบ วว/ดด/ปปปป เช่น 26/11/2569', true); inp.value = beStr(e[inp.dataset.f]); return; } e[inp.dataset.f] = v; }
+    else e[inp.dataset.f] = inp.value;
+    await drawEntries();
+  });
   $$('#neb [data-del]').forEach(b => b.onclick = async () => { st.entries.splice(+b.dataset.del, 1); await drawEntries(); });
   const us = $('#unks'); if (us) us.onclick = async () => {
     const rows = $$('#unkb tr').map(tr => ({code: tr.dataset.c, unit: $('[data-f=unit]', tr).value.trim(), pack: Number($('[data-f=pack]', tr).value), sup: $('[data-f=sup]', tr).value, tr}))
@@ -881,7 +911,7 @@ async function drawEntries(){
     for (const e of st.entries){
       try {
         if (st.mode === 'round'){
-          const r = await api('createRound', {room: e.room, usage: e.usage, uoms: e.uoms, period_start: e.from, period_end: e.to, req_date: $('#rd').value, file: `${e.file}${e.store ? ' | ' + e.store : ''}`});
+          const r = await api('createRound', {room: e.room, usage: e.usage, uoms: e.uoms, period_start: e.from, period_end: e.to, req_date: parseBE($('#rd').value), file: `${e.file}${e.store ? ' | ' + e.store : ''}`});
           res.push(`<div>✓ ${esc(roomName(e.room))}: สร้าง <a href="#/round/${r.id}">รอบ #${r.id}</a> (${r.lines} รายการ${r.unknown.length ? `, ข้ามรหัสที่ไม่มีหน่วยคลัง ${r.unknown.length}` : ''})</div>`);
         } else {
           const r = await api('importUsage', {room: e.room, usage: e.usage, uoms: e.uoms, period_start: e.from, period_end: e.to});
@@ -902,7 +932,7 @@ async function drawEntries(){
 async function roundView(id){
   const d = await api('round', {id});
   const r = d.round; S.curRoundRoom = r.room;
-  const P = d.hist.periods.map(p => ({k: ymd(p.period_start) + '|' + ymd(p.period_end), label: periodLabel(p.period_start, p.period_end)}));
+  const P = d.hist.periods.map(p => ({k: ymd(p.period_start) + '|' + ymd(p.period_end), label: periodLabel(p.period_start, p.period_end), head: periodHead(p.period_start, p.period_end)}));
   const H = new Map();
   for (const x of d.hist.rows){ const k = ymd(x.period_start) + '|' + ymd(x.period_end); if (!H.has(x.code)) H.set(x.code, {}); H.get(x.code)[k] = x.qty; }
   const lines = d.lines.map(l => {
@@ -953,8 +983,8 @@ async function roundView(id){
       <input type="search" id="lq" placeholder="ค้นหารหัส/ชื่อยา" class="grow">
     </div>
     ${editable ? `<div class="row" style="padding:0 12px 12px;align-items:flex-end"><div class="grow" style="min-width:240px">${drugPicker('ap2','เพิ่มยาที่ไม่อยู่ในรอบ…')}</div><input type="number" id="aq" placeholder="จำนวน (หน่วยห้องยา)" min="0" step="any" style="width:170px"><button class="btn" id="aadd">เพิ่ม</button></div>` : ''}
-    <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t">
-      <thead><tr><th>รหัส</th><th>รายการ</th>${P.map(p => `<th class="n wk">${p.label}</th>`).join('')}<th class="n wk cur">สัปดาห์นี้</th><th class="n">เฉลี่ย/สัปดาห์</th><th class="n mm">Min</th><th class="n mm">Max</th><th class="n mm">คงเหลือ</th><th class="n">ยกมา</th><th class="n">ฉุกเฉิน / คืน</th><th class="n">รวมต้องเบิก</th><th>หน่วยคลัง</th><th class="n">ระบบคำนวณ</th><th class="n">จำนวนเบิก<br><span style="font-weight:400">(หน่วยห้องยา)</span></th><th class="n">ยกไป</th><th>ใบเบิก</th><th>หมายเหตุ</th></tr></thead>
+    <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t rv">
+      <thead><tr><th class="stk">รหัส / รายการ / หน่วยคลัง</th>${P.map(p => `<th class="n wk">${p.head}</th>`).join('')}<th class="n wk cur">สัปดาห์นี้<br><span style="font-weight:400">${thDate(r.period_start)}<br>ถึง ${thDate(r.period_end)}</span></th><th class="n">เฉลี่ย<br>/สัปดาห์</th><th class="n mm">Min / Max<br>คงเหลือ</th><th class="n">ยกมา<br><span style="font-weight:400">ฉุกเฉิน/คืน</span></th><th class="n">รวม<br>ต้องเบิก</th><th class="n">ระบบ<br>คำนวณ</th><th class="n qh">จำนวนเบิก<br><span style="font-weight:400">(หน่วยห้องยา)</span></th><th class="n">ยกไป</th><th>หมายเหตุ</th></tr></thead>
       <tbody id="lb"></tbody></table></div>
   </div>
   ${d.moves.length ? `<div class="card"><h3>ยอดฉุกเฉิน / ส่งคืนที่รวมในรอบนี้</h3><div class="tw"><table class="t"><thead><tr><th>วันที่</th><th>ประเภท</th><th>รหัส</th><th>รายการ</th><th class="n">จำนวน</th><th>หมายเหตุ</th><th>บันทึกโดย</th></tr></thead><tbody>
@@ -981,18 +1011,19 @@ function bindRound(editable){
     });
     $('#lb').innerHTML = list.length ? list.map(l => {
       const v = curQty(st, l), ed = st.edits[l.code] !== undefined || (l.adjust !== null && l.adjust !== l.suggest);
-      return `<tr><td class="cd">${esc(l.code)}</td><td class="nm">${esc(l.g.name)}</td>
+      const mm = (l.smin ?? l.smax ?? l.sbal) == null ? '<span class="sub">–</span>' : `${l.smin ?? '–'} / ${l.smax ?? '–'}<div class="sub">${l.sbal ?? '–'}</div>`;
+      const mv = (l.emerg ? '−' + fmt(l.emerg) : '') + (l.ret ? ' +' + fmt(l.ret) : '');
+      return `<tr><td class="stk nmc"><b class="cd">${esc(l.code)}</b> ${srcChips(l.g)}<div class="nm">${esc(l.g.name)}</div><div class="sub">${esc(l.g.unit || '')} ×${fmt(l.g.pack)}</div></td>
       ${l.hv.map(x => `<td class="n wk">${x ? fmt(x) : '<span class="sub">-</span>'}</td>`).join('')}<td class="n wk cur"><b>${fmt(l.usage)}</b></td>
       <td class="n">${fmt(Math.round(l.avg * 10) / 10)}<div class="sub">≈ ${fmt(Math.round(l.avg / (l.g.pack || 1) * 100) / 100)}</div></td>
-      <td class="n mm">${l.smin ?? '<span class="sub">–</span>'}</td><td class="n mm">${l.smax ?? '<span class="sub">–</span>'}</td><td class="n mm">${l.sbal ?? '<span class="sub">–</span>'}</td>
-      <td class="n">${l.bf ? fmt(l.bf) : ''}</td><td class="n">${l.emerg ? '−' + fmt(l.emerg) : ''}${l.ret ? ' +' + fmt(l.ret) : ''}</td>
+      <td class="n mm">${mm}</td>
+      <td class="n">${l.bf ? fmt(l.bf) : ''}${mv ? `<div class="sub">${mv}</div>` : ''}</td>
       <td class="n">${fmt(lineTotal(l))}</td>
-      <td>${esc(l.g.unit || '')} <span class="sub">×${fmt(l.g.pack)}</span></td>
       <td class="n sub">${fmt(l.suggest * (l.g.pack || 1))}</td>
       <td class="n" style="white-space:nowrap">${editable ? `<input class="q ${ed ? 'chg' : ''}" type="number" min="0" step="${l.g.pack || 1}" value="${v * (l.g.pack || 1)}" data-c="${esc(l.code)}" style="width:90px">` : `<b>${fmt(v * (l.g.pack || 1))}</b>`} <span class="sub">${esc(uomOf(l.g))}</span><div class="sub" style="font-size:12px" data-eq="${esc(l.code)}">= ${fmt(v)} × ${esc(l.g.unit || '')}</div></td>
-      <td class="n" data-cf="${esc(l.code)}">${cfCell(l, v)}</td><td>${srcChips(l.g)}</td>
+      <td class="n" data-cf="${esc(l.code)}">${cfCell(l, v)}</td>
       <td class="note-c" data-note="${esc(l.code)}">${esc(lineNote(l, v))}</td></tr>`;
-    }).join('') : `<tr><td colspan="${17 + st.P.length}" class="empty">ไม่มีรายการ</td></tr>`;
+    }).join('') : `<tr><td colspan="${10 + st.P.length}" class="empty">ไม่มีรายการ</td></tr>`;
   };
   $$('#lf button').forEach(b => b.onclick = () => { f = b.dataset.f; $$('#lf button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
   $('#lq').oninput = draw; $('#lsrc').onchange = draw; draw();
