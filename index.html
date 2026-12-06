@@ -148,15 +148,52 @@ table.t th.wk.cur,table.t td.wk.cur{background:#e6edfd}
 table.t th.mm,table.t td.mm{background:#f4f6e8}
 table.t td.note-c{font-size:12px;color:var(--muted);min-width:180px;max-width:280px;white-space:normal}
 main.wide{max-width:none;padding:16px 20px}
-table.rv th{white-space:normal;line-height:1.25;font-size:12px;vertical-align:bottom;padding:7px 6px}
-table.rv td{padding:6px 6px;font-size:13.5px}
-table.rv .stk{position:sticky;left:0;background:#fff;z-index:2;box-shadow:1px 0 0 var(--line)}
-table.rv th.stk{z-index:4;background:#f4f7fd}
-table.rv td.nmc{min-width:190px;max-width:260px}
-table.rv td.nmc .nm{font-size:13px;line-height:1.3;margin-top:1px}
-table.rv td.nmc .sub{font-size:11.5px}
-table.rv th.qh{min-width:120px}
-table.rv tr:hover td.stk{background:#f8faff}
+/* ตารางตรวจรอบเบิก */
+table.rv{font-size:14px}
+table.rv th,table.rv td{padding:10px 10px}
+table.rv thead th{position:sticky;background:#f6f8fd;color:#4b587a;font-weight:600;font-size:12.5px;line-height:1.3;white-space:nowrap;vertical-align:bottom;border-bottom:1px solid var(--line)}
+table.rv thead th small{display:block;font-weight:400;font-size:11.5px;color:#7a86a3;margin-top:2px}
+table.rv tr.grp th{top:0;height:34px;vertical-align:middle;text-align:center;font-size:12px;font-weight:600;letter-spacing:.2px;color:var(--navy);background:#eef2fb;border-bottom:0}
+table.rv tr.grp th span{font-weight:400;color:#7a86a3}
+table.rv tr.grp th.g1{box-shadow:inset 0 -3px 0 #c8d5f5}
+table.rv tr.grp th.g2{box-shadow:inset 0 -3px 0 #d9e2b3;background:#f2f5e6}
+table.rv tr.grp th.g3{box-shadow:inset 0 -3px 0 #c8d5f5}
+table.rv tr.grp th.g4{box-shadow:inset 0 -3px 0 var(--olive);background:#f2f5e6;color:var(--olive-d)}
+table.rv tr.grp th.g0,table.rv tr.grp th.g5{vertical-align:bottom;text-align:left;color:#4b587a;background:#f6f8fd;border-bottom:1px solid var(--line)}
+table.rv tr.sub2 th{top:34px}
+table.rv td{border-bottom:1px solid #edf0f6;vertical-align:middle;font-variant-numeric:tabular-nums}
+table.rv td small{display:block;font-size:11.5px;color:#8590aa;font-weight:400;margin-top:2px}
+table.rv .sep{border-right:1px solid #e3e8f2}
+table.rv .stk{position:sticky;left:0;background:#fff;z-index:2;box-shadow:1px 0 0 #e3e8f2}
+table.rv thead th.stk{z-index:5;background:#f6f8fd}
+table.rv .c1{left:0;min-width:96px;max-width:96px;width:96px}
+table.rv .c2{left:96px}
+table.rv td.nmc{min-width:210px;max-width:280px}
+table.rv td.un2{font-size:12.5px;color:#4b587a;white-space:nowrap}
+table.rv td.c1 .cd{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12.5px;font-weight:600;color:var(--pri);letter-spacing:.3px}
+table.rv td.nmc .ch{display:flex;align-items:center;gap:6px}
+table.rv td.nmc .cd{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;font-weight:600;color:var(--pri);letter-spacing:.3px}
+table.rv td.nmc .chip{font-size:10.5px;padding:0 7px}
+table.rv td.nmc .nm{font-size:14px;font-weight:500;color:var(--ink);line-height:1.35;margin-top:2px}
+table.rv td.nmc .un{font-size:11.5px;color:#8590aa;margin-top:1px}
+table.rv td.h{color:#5f6b88;font-weight:400}
+table.rv td.cur{font-weight:600;color:var(--navy);font-size:15px}
+table.rv td.av{color:#4b587a}
+table.rv td.tot{font-weight:600;color:var(--ink)}
+table.rv td.calc{color:#7a86a3}
+table.rv .dash{color:#c3cad9}
+table.rv th.qh{min-width:160px}
+table.rv td.qc .qrow{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+table.rv td.qc input.q{width:100px;font-weight:600;font-size:15px;padding:6px 8px;border-radius:8px}
+table.rv td.qc .qv{font-size:15px}
+table.rv td.qc .u{font-size:12px;color:#5f6b88;font-weight:500;min-width:58px;text-align:left}
+table.rv th.nh,table.rv td.note-c{min-width:300px;white-space:normal}
+table.rv td.note-c{font-size:12.5px;color:#5f6b88;line-height:1.45}
+table.rv tbody tr:nth-child(even) td{background:#fcfdff}
+table.rv tbody tr:nth-child(even) td.stk{background:#fcfdff}
+table.rv tr:hover td,table.rv tr:hover td.stk{background:#f4f7ff}
+table.rv td.wk.cur{background:#eef3fd}
+table.rv td.mm{background:#f8faef}
 .bed{font-variant-numeric:tabular-nums}
 /* print */
 #print{display:none}
@@ -302,7 +339,7 @@ function lineNote(l, q){
 }
 const ymd = d => d ? String(d).slice(0, 10) : '';
 const periodLabel = (s, e) => `${thDate(s)} – ${thDate(e)}`;
-const periodHead = (s, e) => `${thDate(s)}<br><span style="font-weight:400">ถึง ${thDate(e)}</span>`;
+const periodHead = (s, e) => `${thDate(s)}<small>ถึง ${thDate(e)}</small>`;
 
 // ---------- routing ----------
 window.addEventListener('hashchange', render);
@@ -984,7 +1021,10 @@ async function roundView(id){
     </div>
     ${editable ? `<div class="row" style="padding:0 12px 12px;align-items:flex-end"><div class="grow" style="min-width:240px">${drugPicker('ap2','เพิ่มยาที่ไม่อยู่ในรอบ…')}</div><input type="number" id="aq" placeholder="จำนวน (หน่วยห้องยา)" min="0" step="any" style="width:170px"><button class="btn" id="aadd">เพิ่ม</button></div>` : ''}
     <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t rv">
-      <thead><tr><th class="stk">รหัส / รายการ / หน่วยคลัง</th>${P.map(p => `<th class="n wk">${p.head}</th>`).join('')}<th class="n wk cur">สัปดาห์นี้<br><span style="font-weight:400">${thDate(r.period_start)}<br>ถึง ${thDate(r.period_end)}</span></th><th class="n">เฉลี่ย<br>/สัปดาห์</th><th class="n mm">Min / Max<br>คงเหลือ</th><th class="n">ยกมา<br><span style="font-weight:400">ฉุกเฉิน/คืน</span></th><th class="n">รวม<br>ต้องเบิก</th><th class="n">ระบบ<br>คำนวณ</th><th class="n qh">จำนวนเบิก<br><span style="font-weight:400">(หน่วยห้องยา)</span></th><th class="n">ยกไป</th><th>หมายเหตุ</th></tr></thead>
+      <thead>
+        <tr class="grp"><th class="stk c1 g0" rowspan="2">รหัส</th><th class="stk c2 g0" rowspan="2">รายการ</th><th colspan="${P.length + 2}" class="g1">ยอดใช้รายสัปดาห์ <span>(หน่วยห้องยา)</span></th><th colspan="3" class="g2">ข้อมูลห้อง</th><th colspan="5" class="g3">คำนวณยอดเบิก</th><th colspan="2" class="g4">เบิกรอบนี้</th><th rowspan="2" class="g5">ใบเบิก</th><th rowspan="2" class="g5 nh">หมายเหตุ</th></tr>
+        <tr class="sub2">${P.map(p => `<th class="n wk">${p.head}</th>`).join('')}<th class="n wk cur">สัปดาห์นี้<small>${thDate(r.period_start)}<br>ถึง ${thDate(r.period_end)}</small></th><th class="n sep">เฉลี่ย<small>ต่อสัปดาห์</small></th><th class="n mm">Min</th><th class="n mm">Max</th><th class="n mm sep">คงเหลือ</th><th class="n">ยกมา</th><th class="n">ฉุกเฉิน<small>/ คืน</small></th><th class="n">รวม<small>ต้องเบิก</small></th><th>หน่วยคลัง</th><th class="n sep">ระบบ<small>คำนวณ</small></th><th class="n qh">จำนวนเบิก<small>หน่วยห้องยา</small></th><th class="n sep">ยกไป<small>รอบหน้า</small></th></tr>
+      </thead>
       <tbody id="lb"></tbody></table></div>
   </div>
   ${d.moves.length ? `<div class="card"><h3>ยอดฉุกเฉิน / ส่งคืนที่รวมในรอบนี้</h3><div class="tw"><table class="t"><thead><tr><th>วันที่</th><th>ประเภท</th><th>รหัส</th><th>รายการ</th><th class="n">จำนวน</th><th>หมายเหตุ</th><th>บันทึกโดย</th></tr></thead><tbody>
@@ -1011,19 +1051,20 @@ function bindRound(editable){
     });
     $('#lb').innerHTML = list.length ? list.map(l => {
       const v = curQty(st, l), ed = st.edits[l.code] !== undefined || (l.adjust !== null && l.adjust !== l.suggest);
-      const mm = (l.smin ?? l.smax ?? l.sbal) == null ? '<span class="sub">–</span>' : `${l.smin ?? '–'} / ${l.smax ?? '–'}<div class="sub">${l.sbal ?? '–'}</div>`;
-      const mv = (l.emerg ? '−' + fmt(l.emerg) : '') + (l.ret ? ' +' + fmt(l.ret) : '');
-      return `<tr><td class="stk nmc"><b class="cd">${esc(l.code)}</b> ${srcChips(l.g)}<div class="nm">${esc(l.g.name)}</div><div class="sub">${esc(l.g.unit || '')} ×${fmt(l.g.pack)}</div></td>
-      ${l.hv.map(x => `<td class="n wk">${x ? fmt(x) : '<span class="sub">-</span>'}</td>`).join('')}<td class="n wk cur"><b>${fmt(l.usage)}</b></td>
-      <td class="n">${fmt(Math.round(l.avg * 10) / 10)}<div class="sub">≈ ${fmt(Math.round(l.avg / (l.g.pack || 1) * 100) / 100)}</div></td>
-      <td class="n mm">${mm}</td>
-      <td class="n">${l.bf ? fmt(l.bf) : ''}${mv ? `<div class="sub">${mv}</div>` : ''}</td>
-      <td class="n">${fmt(lineTotal(l))}</td>
-      <td class="n sub">${fmt(l.suggest * (l.g.pack || 1))}</td>
-      <td class="n" style="white-space:nowrap">${editable ? `<input class="q ${ed ? 'chg' : ''}" type="number" min="0" step="${l.g.pack || 1}" value="${v * (l.g.pack || 1)}" data-c="${esc(l.code)}" style="width:90px">` : `<b>${fmt(v * (l.g.pack || 1))}</b>`} <span class="sub">${esc(uomOf(l.g))}</span><div class="sub" style="font-size:12px" data-eq="${esc(l.code)}">= ${fmt(v)} × ${esc(l.g.unit || '')}</div></td>
-      <td class="n" data-cf="${esc(l.code)}">${cfCell(l, v)}</td>
+      const mv = v2 => v2 == null ? '<span class="dash">–</span>' : fmt(v2);
+      return `<tr><td class="stk c1"><span class="cd">${esc(l.code)}</span></td><td class="stk c2 nmc"><div class="nm">${esc(l.g.name)}</div></td>
+      ${l.hv.map(x => `<td class="n wk h">${x ? fmt(x) : '<span class="dash">–</span>'}</td>`).join('')}<td class="n wk cur">${fmt(l.usage)}</td>
+      <td class="n sep av">${fmt(Math.round(l.avg * 10) / 10)}<small>≈ ${fmt(Math.round(l.avg / (l.g.pack || 1) * 100) / 100)}</small></td>
+      <td class="n mm">${mv(l.smin)}</td><td class="n mm">${mv(l.smax)}</td><td class="n mm sep">${mv(l.sbal)}</td>
+      <td class="n">${l.bf ? fmt(l.bf) : '<span class="dash">–</span>'}</td>
+      <td class="n">${l.emerg ? '−' + fmt(l.emerg) : ''}${l.ret ? ' +' + fmt(l.ret) : ''}${!l.emerg && !l.ret ? '<span class="dash">–</span>' : ''}</td>
+      <td class="n tot">${fmt(lineTotal(l))}</td>
+      <td class="un2">${esc(l.g.unit || '')}<small>× ${fmt(l.g.pack)}</small></td>
+      <td class="n sep calc">${fmt(l.suggest * (l.g.pack || 1))}</td>
+      <td class="n qc"><div class="qrow">${editable ? `<input class="q ${ed ? 'chg' : ''}" type="number" min="0" step="${l.g.pack || 1}" value="${v * (l.g.pack || 1)}" data-c="${esc(l.code)}">` : `<b class="qv">${fmt(v * (l.g.pack || 1))}</b>`}<span class="u">${esc(uomOf(l.g))}</span></div><small data-eq="${esc(l.code)}">= ${fmt(v)} × ${esc(l.g.unit || '')}</small></td>
+      <td class="n sep" data-cf="${esc(l.code)}">${cfCell(l, v)}</td><td>${srcChips(l.g)}</td>
       <td class="note-c" data-note="${esc(l.code)}">${esc(lineNote(l, v))}</td></tr>`;
-    }).join('') : `<tr><td colspan="${10 + st.P.length}" class="empty">ไม่มีรายการ</td></tr>`;
+    }).join('') : `<tr><td colspan="${17 + st.P.length}" class="empty">ไม่มีรายการ</td></tr>`;
   };
   $$('#lf button').forEach(b => b.onclick = () => { f = b.dataset.f; $$('#lf button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
   $('#lq').oninput = draw; $('#lsrc').onchange = draw; draw();
