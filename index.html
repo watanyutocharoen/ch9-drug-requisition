@@ -23,7 +23,12 @@ a{color:var(--pri)}
 .hidden{display:none!important}
 /* layout */
 header.top{background:var(--pri);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:20}
-header.top .brand{font-weight:700;font-size:17px;line-height:1.2}
+header.top .brand{font-weight:700;font-size:17px;line-height:1.2;display:flex;align-items:center;gap:12px}
+header.top .hlogo{height:40px;background:#fff;border-radius:8px;padding:3px 8px}
+.login .llogo{height:64px;margin:0 auto 8px;display:block}
+.pf .plogo{height:34px;float:left;margin-right:10px}
+.bm{display:inline-block;padding:10px 18px;border-radius:999px;background:var(--pri);color:#fff!important;font-weight:700;text-decoration:none;cursor:grab;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.stepl{counter-reset:s;list-style:none;padding:0;margin:0}.stepl li{counter-increment:s;position:relative;padding:8px 0 8px 40px;border-bottom:1px dashed var(--line)}.stepl li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
 header.top .brand small{display:block;font-weight:400;font-size:12px;opacity:.85}
 header.top .sp{flex:1}
 header.top .who{font-size:13px;text-align:right;line-height:1.25}
@@ -118,6 +123,14 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px 16px 30p
 .steps span{padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
 .steps span.on{background:var(--pri-soft);color:var(--pri);font-weight:600}
 .steps span.done{background:var(--ok-soft);color:var(--ok)}
+/* new round + round view */
+.drop{position:relative;margin-top:12px;border:2px dashed var(--line);border-radius:10px;padding:26px;text-align:center;background:var(--soft);cursor:pointer}
+.drop.over{border-color:var(--pri);background:var(--pri-soft)}
+.drop input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+table.t th.wk,table.t td.wk{background:#f6f8fb}
+table.t th.wk.cur,table.t td.wk.cur{background:#eaf2ff}
+table.t th.mm,table.t td.mm{background:#fbf7ee}
+table.t td.note-c{font-size:12px;color:var(--muted);min-width:220px;max-width:340px;white-space:normal}
 /* print */
 #print{display:none}
 @media print{
@@ -134,6 +147,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px 16px 30p
   .pf th{background:#eee}
   .pf td.n{text-align:right}
   .pf td.c{text-align:center}
+  .pf td.nt{font-size:11px}
   .pf thead{display:table-header-group}
   .pf tr{page-break-inside:avoid}
   .pf .sig{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:26px;text-align:center;font-size:12.5px;page-break-inside:avoid}
@@ -159,6 +173,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px 16px 30p
 const API = 'https://ujqjgqkjocdtlgvrydae.supabase.co/functions/v1/drugreq';
 const HOSPITAL = 'โรงพยาบาลจุฬารัตน์ 9 แอร์พอร์ต';
 const ROLE_TH = {user:'เจ้าหน้าที่', pharm:'เจ้าหน้าที่ Substock', admin:'ผู้ดูแลระบบ'};
+const uomOf = g => g.uom || (g.pack === 1 ? (g.unit || '') : '');
 const ST_TH = {submitted:'รอ Substock ตรวจ', approved:'อนุมัติแล้ว รอรับยา', received:'รับยาแล้ว', cancelled:'ยกเลิก'};
 const RANK = {user:1, pharm:2, admin:3};
 const FORMS = [
@@ -182,7 +197,7 @@ const pwHash = (id, pw) => sha256('ch9sup|' + id + '|' + pw);
 function toast(msg, bad){ const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), bad ? 5000 : 2600); }
 const ERR = {
   auth:'หมดเวลาการเข้าระบบ กรุณาเข้าใหม่', forbidden:'ไม่มีสิทธิ์ทำรายการนี้', bad_status:'สถานะรอบเบิกเปลี่ยนไปแล้ว ลองรีเฟรชหน้า',
-  bad_pw:'รหัสผ่านไม่ถูกต้อง', no_user:'ไม่พบรหัสพนักงานนี้', locked:'ใส่รหัสผิดหลายครั้ง ถูกล็อก 10 นาที', last_admin:'ต้องมีผู้ดูแลระบบอย่างน้อย 1 คน',
+  bad_pw:'รหัสผ่านไม่ถูกต้อง', no_user:'ไม่พบรหัสพนักงานนี้', no_access:'บัญชีนี้ยังไม่ได้รับสิทธิ์ใช้ระบบเบิกยา ติดต่อผู้ดูแลระบบ', locked:'ใส่รหัสผิดหลายครั้ง ถูกล็อก 10 นาที', last_admin:'ต้องมีผู้ดูแลระบบอย่างน้อย 1 คน',
   bad_qty:'จำนวนไม่ถูกต้อง', in_round:'รายการนี้ถูกรวมในรอบเบิกแล้ว ลบไม่ได้', network:'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ต',
 };
 function errText(c){ c = String(c || ''); if (c.startsWith('open_round:')) return `ห้องนี้มีรอบเบิกที่รอ Substock ตรวจอยู่ (รอบ #${c.split(':')[1]}) ต้องอนุมัติหรือยกเลิกก่อนสร้างรอบใหม่`; if (c.startsWith('unknown_drug:')) return 'ไม่พบรหัสยา ' + c.split(':')[1]; return ERR[c] || ('เกิดข้อผิดพลาด: ' + c); }
@@ -204,7 +219,7 @@ const roomName = c => (S.rooms.find(r => r.code === c) || {}).name || c;
 
 async function boot(){
   let cached = null;
-  try { cached = JSON.parse(ls.get('fs_drugs') || 'null'); } catch {}
+  try { cached = JSON.parse(ls.get('fs_drugs2') || 'null'); } catch {}
   const since = cached && cached.max ? cached.max : 0;
   const b = await api('boot', since ? {since} : {});
   S.user = b.user; S.rooms = b.rooms.filter(r => r.active); S.allRooms = b.rooms; S.names = b.names || {};
@@ -212,24 +227,40 @@ async function boot(){
   if (!b.full && cached) for (const d of cached.list) map.set(d.code, d);
   let max = since;
   for (const d of b.drugs){ d.pack = Number(d.pack) || 1; d.u = Number(d.u); map.set(d.code, d); if (d.u > max) max = d.u; }
-  if (map.size !== b.drugCount && since){ ls.del('fs_drugs'); return boot(); }
+  if (map.size !== b.drugCount && since){ ls.del('fs_drugs2'); return boot(); }
   S.drugs = map;
-  ls.set('fs_drugs', JSON.stringify({max, list:[...map.values()]}));
+  ls.set('fs_drugs2', JSON.stringify({max, list:[...map.values()]}));
 }
 function logout(expired){ S.token = null; S.user = null; ls.del('fs_token'); if (expired) toast(ERR.auth, true); location.hash = ''; render(); }
 
-// ---------- formula (เหมือนคอลัมน์ U ใน Excel) ----------
-function suggest(G, K, L, D, mn = null){
-  if (!(G > 0)) return 0; const rem = K - L;
-  if (rem >= G) return 0;
-  return Math.floor((G - rem) / D + 1e-9);
+// ---------- สูตรยอดเบิก: เบิกตามยอดจ่าย + เกณฑ์เศษ 60% ของหน่วยคลัง ----------
+const ROUND_UP = 0.6;
+function requisition(total, pack){
+  if (!(total > 0)) return 0;
+  const p = pack > 0 ? pack : 1, n = Math.floor(total / p + 1e-9), r = total - n * p;
+  return n + (r >= ROUND_UP * p - 1e-9 ? 1 : 0);
 }
-// สถานะประกอบการตรวจ: คงเหลือ ≤ Min, หลังเติมเกิน Max, ต่ำกว่า Min แต่เติมเต็มแพ็กไม่ได้เพราะจะเกิน Max
-function flags(G, mn, rem, q, D){
-  const after = rem + q * D;
-  return { after, low: G > 0 && mn !== null && mn !== undefined && rem <= mn, over: G > 0 && q > 0 && after > G, stuck: G > 0 && q === 0 && rem < G && (mn !== null && mn !== undefined ? rem <= mn : rem <= 0) };
+const lineTotal = l => l.bf + l.usage - l.emerg + l.ret;           // รวมที่ต้องเบิก (หน่วยจ่าย)
+const lineCarry = (l, q) => lineTotal(l) - q * (l.g.pack || 1);    // ยอดยกไป (หน่วยจ่าย)
+// หมายเหตุของแต่ละรายการ (แสดงบนจอ ใบเบิก และไฟล์ส่งออก)
+function lineNote(l, q){
+  const p = l.g.pack || 1, u = l.g.unit || 'หน่วยคลัง', total = lineTotal(l), cf = total - q * p, parts = [];
+  if (l.bf < 0) parts.push(`หักยอดเบิกเกินรอบก่อน ${fmt(-l.bf)}`);
+  else if (l.bf > 0) parts.push(`รวมยอดค้างรอบก่อน ${fmt(l.bf)}`);
+  if (l.emerg > 0) parts.push(`หักเบิกฉุกเฉิน ${fmt(l.emerg)}`);
+  if (l.ret > 0) parts.push(`รวมส่งคืน ${fmt(l.ret)}`);
+  const adjusted = l.adjust !== null && l.adjust !== undefined && l.adjust !== l.suggest && q === l.adjust;
+  if (adjusted || (q !== l.suggest && q !== undefined)){
+    parts.push(`แก้ยอดจาก ${fmt(l.suggest * p)} เป็น ${fmt(q * p)} ${uomOf(l.g)}`);
+    if (cf < 0) parts.push(`เบิกเกิน ${fmt(-cf)} หักรอบหน้า`); else if (cf > 0) parts.push(`ยกไปรอบหน้า ${fmt(cf)}`);
+  } else if (q > 0 && cf < 0) parts.push(`ปัดขึ้น: เศษ ${fmt(cf + p)} ≥60% ของ ${u} · เบิกเกิน ${fmt(-cf)} หักรอบหน้า`);
+  else if (q > 0 && cf > 0) parts.push(`เศษ ${fmt(cf)} ไม่ถึง 60% ของ ${u} · ยกไปรอบหน้า`);
+  else if (q === 0 && total > 0) parts.push(`ยอด ${fmt(total)} ไม่ถึง 60% ของ 1 ${u} · ยังไม่เบิก ยกไปรอบหน้า`);
+  else if (q === 0 && total <= 0 && l.usage > 0) parts.push('หักกับยอดเบิกเกินรอบก่อนแล้ว · ยังไม่ต้องเบิก');
+  return parts.join(' · ');
 }
-const flagChips = f => `${f.low ? ' <span class="chip short">≤ Min</span>' : ''}${f.over ? ' <span class="chip buy" title="หลังเติมเกิน Max">เกิน Max</span>' : ''}${f.stuck ? ' <span class="chip st-submitted" title="ใกล้หมด (≤ Min หรือหมดแล้ว) แต่เติม 1 หน่วยเบิกแล้วจะเกิน Max — ตรวจว่าตั้ง Max เล็กเกินไปหรือไม่">พิจารณา</span>' : ''}`;
+const ymd = d => d ? String(d).slice(0, 10) : '';
+const periodLabel = (s, e) => `${thDate(s)}–${thDate(e)}`;
 
 // ---------- routing ----------
 window.addEventListener('hashchange', render);
@@ -254,6 +285,7 @@ async function render(){
     if (p[0] === 'room'){ ls.set('fs_room', p[1]); [body, after] = await roomView(p[1], p[2] || 'rounds'); }
     else if (p[0] === 'round'){ [body, after] = await roundView(Number(p[1])); }
     else if (p[0] === 'new'){ [body, after] = await newRoundView(p[1]); }
+    else if (p[0] === 'mid'){ [body, after] = midView(); }
     else if (p[0] === 'admin'){ [body, after] = await adminView(p[1] || 'drugs'); }
     else body = '<div class="empty">ไม่พบหน้า</div>';
   } catch (e){ body = `<div class="card"><p class="err">${esc(errText(e.message))}</p></div>`; }
@@ -265,7 +297,7 @@ function shell(body, p = []){
   const cur = p[0] === 'room' || p[0] === 'new' ? p[1] : (p[0] === 'round' ? S.curRoundRoom : null);
   return `
   <header class="top">
-    <div class="brand">ระบบเบิกยาห้องยา<small>แผนกเภสัชกรรม ${HOSPITAL}</small></div>
+    <div class="brand"><img src="logo.png" class="hlogo" alt="CH9 Airport Hospital"><div>ระบบเบิกยาห้องยา<small>แผนกเภสัชกรรม ${HOSPITAL}</small></div></div>
     <div class="sp"></div>
     <div class="who"><b>${esc(S.user ? (S.user.first + ' ' + S.user.last) : '')}</b><br>${S.user ? ROLE_TH[S.user.role] : ''}</div>
     <button class="btn-h" onclick="changePwModal()">เปลี่ยนรหัสผ่าน</button>
@@ -274,7 +306,8 @@ function shell(body, p = []){
   <nav class="rooms">
     ${S.rooms.map(r => `<a href="#/room/${encodeURIComponent(r.code)}/rounds" class="${cur === r.code ? 'on' : ''}">${esc(r.name)}</a>`).join('')}
     <span class="sp"></span>
-    ${can('admin') ? `<a href="#/admin/drugs" class="${p[0] === 'admin' ? 'on' : ''}">⚙︎ ตั้งค่าระบบ</a>` : ''}
+    ${can('pharm') ? `<a href="#/mid" class="${p[0] === 'mid' ? 'on' : ''}">📋 วิธีคีย์ Mid app</a>` : ''}
+    ${can('admin') ? `<a href="#/admin/roles" class="${p[0] === 'admin' ? 'on' : ''}">⚙︎ ตั้งค่าระบบ</a>` : ''}
   </nav>
   <main>${body}</main>
   <footer>Design &amp; Developed by ภก.วทัญญู โตเจริญนิรัติศัย</footer>`;
@@ -283,7 +316,7 @@ function shell(body, p = []){
 // ---------- login ----------
 function loginView(){
   return `<div class="login"><div class="card">
-    <div class="lg">Rx</div>
+    <img src="logo.png" class="llogo" alt="CH9 Airport Hospital">
     <h1>ระบบเบิกยาห้องยา</h1>
     <div class="sub">แผนกเภสัชกรรม ${HOSPITAL}</div>
     <form id="lf">
@@ -338,38 +371,41 @@ async function roomView(room, tab){
   if (!S.rooms.find(r => r.code === room)) return ['<div class="empty">ไม่พบห้องยา</div>'];
   const d = await api('roomData', {room, limit:60});
   S.cache.room = {room, ...d};
-  const tabs = [['rounds','รอบเบิก'],['moves',`เบิกฉุกเฉิน / ส่งคืน${d.moves.length ? ` (${d.moves.length})` : ''}`],['fixed','Min-Max / Fixed'],['report','รายงานยอดใช้']];
-  const head = `<div class="row" style="margin-bottom:10px"><h2 style="margin:0;font-size:21px" class="grow">${esc(roomName(room))}</h2></div>
+  const tabs = [['rounds','รอบเบิก'],['moves',`เบิกฉุกเฉิน / ส่งคืน${d.moves.length ? ` (${d.moves.length})` : ''}`],['carry',`ยอดยกมา${d.carry.length ? ` (${d.carry.length})` : ''}`],['stock','Min / Max / คงเหลือ'],['report','ยอดใช้รายสัปดาห์']];
+  const head = `<div class="row" style="margin-bottom:10px"><h2 style="margin:0;font-size:21px" class="grow">${esc(roomName(room))}</h2>
+    ${can('pharm') ? `<a class="btn pri" href="#/new">＋ สร้างรอบเบิก (อัปโหลดไฟล์ Centrix)</a>` : ''}</div>
     <div class="tabs">${tabs.map(([k,t]) => `<a href="#/room/${encodeURIComponent(room)}/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</div>`;
   if (tab === 'moves') return [head + movesTab(room, d), () => bindMoves(room)];
-  if (tab === 'fixed') return [head + fixedTab(room, d), () => bindFixed(room, d)];
-  if (tab === 'report') return [head + '<div id="rep"><div class="loading">กำลังคำนวณ…</div></div>', () => loadReport(room, 8)];
+  if (tab === 'carry') return [head + carryTab(room, d), () => bindCarry(room)];
+  if (tab === 'stock') return [head + stockTab(room), () => bindStock(room)];
+  if (tab === 'report') return [head + '<div id="rep"><div class="loading">กำลังโหลด…</div></div>', () => loadReport(room, 8)];
   return [head + roundsTab(room, d)];
 }
 
 function roundsTab(room, d){
   const open = d.rounds.find(r => r.status === 'submitted');
   const waitRecv = d.rounds.filter(r => r.status === 'approved');
-  const noFixed = !d.fixed.length;
   return `
-  ${noFixed ? `<div class="note warn" style="margin-bottom:12px">ห้องนี้ยังไม่ได้ตั้ง Fixed stock ${can('admin') ? `— ไปที่แท็บ <a href="#/room/${encodeURIComponent(room)}/fixed">Fixed stock</a> เพื่อนำเข้าจาก Excel` : '— แจ้งผู้ดูแลระบบให้ตั้งค่า'}</div>` : ''}
+  ${!S.drugs.size ? `<div class="note warn" style="margin-bottom:12px">ยังไม่มีรายการยาในระบบ ${can('admin') ? '— ไปที่ <a href="#/admin/drugs">ตั้งค่าระบบ → รายการยา</a> แล้วกด "โหลดรายการยาตั้งต้น"' : '— แจ้งผู้ดูแลระบบ'}</div>` : ''}
   <div class="card">
     <div class="row">
       <div class="grow"><h3 style="margin:0">รอบเบิกประจำสัปดาห์</h3>
-        <div class="sub">Fixed stock ${d.fixed.length.toLocaleString()} รายการ · ยอดฉุกเฉิน/คืนที่ยังไม่รวมรอบ ${d.moves.length} รายการ</div></div>
-      ${open ? `<a class="btn pri" href="#/round/${open.id}">เปิดรอบ #${open.id} ที่รอตรวจ</a>` : `<a class="btn pri" href="#/new/${encodeURIComponent(room)}">＋ สร้างรอบเบิกใหม่</a>`}
+        <div class="sub">เบิกตามยอดจ่ายจาก Centrix · เศษ ≥ 60% ของหน่วยคลังปัดขึ้น · ไม่ถึงยกไปรอบหน้า · ยอดยกมา ${d.carry.length} รายการ · ยอดใช้ย้อนหลังในระบบ ${d.periods.length} สัปดาห์</div></div>
+      ${open ? `<a class="btn pri" href="#/round/${open.id}">เปิดรอบ #${open.id} ที่รอตรวจ</a>` : ''}
     </div>
-    ${waitRecv.length ? `<div class="note" style="margin-top:12px">มี ${waitRecv.length} รอบที่อนุมัติแล้ว รอห้องยากดยืนยันรับยา</div>` : ''}
+    ${waitRecv.length ? `<div class="note" style="margin-top:12px">มี ${waitRecv.length} รอบที่อนุมัติแล้ว รอยืนยันรับยา</div>` : ''}
   </div>
   <div class="card" style="padding:0">
     ${d.rounds.length ? `<div class="tw" style="border:0;max-height:none"><table class="t">
-      <thead><tr><th>รอบ</th><th>ช่วงยอดจ่าย</th><th>วันที่เบิก</th><th class="n">รายการที่เติม</th><th>สถานะ</th><th class="hide-m">สร้างโดย</th><th class="hide-m">อนุมัติโดย</th></tr></thead>
+      <thead><tr><th>รอบ</th><th>ช่วงยอดจ่าย</th><th>วันที่เบิก</th><th class="n">รายการที่เบิก</th><th>สถานะ</th><th class="hide-m">สร้างโดย</th><th class="hide-m">อนุมัติโดย</th></tr></thead>
       <tbody>${d.rounds.map(r => `<tr class="clickrow" onclick="go('#/round/${r.id}')">
         <td><b>#${r.id}</b></td><td>${thDate(r.period_start)} – ${thDate(r.period_end)}</td><td>${thDate(r.req_date)}</td>
         <td class="n">${r.n_items}</td><td><span class="chip st-${r.status}">${ST_TH[r.status]}</span></td>
         <td class="hide-m">${esc(who(r.created_by))}</td><td class="hide-m">${esc(who(r.approved_by))}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">ยังไม่มีรอบเบิก</div>'}
-  </div>`;
+  </div>
+  ${d.periods.length ? `<div class="card"><h3>ยอดใช้รายสัปดาห์ที่อยู่ในระบบ</h3><div class="sub" style="margin-bottom:8px">ใช้แสดงประกอบการพิจารณาในหน้าตรวจรอบเบิก</div>
+    <div class="row" style="gap:6px">${d.periods.map(p => `<span class="chip ${p.has_round ? 'st-approved' : 'main'}">${periodLabel(p.period_start, p.period_end)} · ${p.n} รายการ${p.has_round ? '' : ' (ย้อนหลัง)'}</span>`).join('')}</div></div>` : ''}`;
 }
 
 // ---------- moves ----------
@@ -409,7 +445,7 @@ function bindPicker(id, onPick){
 function movesTab(room, d){
   return `<div class="card">
     <h3>บันทึกเบิกฉุกเฉิน / ส่งคืน ระหว่างสัปดาห์</h3>
-    <div class="sub" style="margin-bottom:10px">ยอดที่บันทึกที่นี่จะถูกรวมเข้ารอบเบิกถัดไปอัตโนมัติ (หน่วยจ่าย เหมือนยอด Fixed)</div>
+    <div class="sub" style="margin-bottom:10px">ยอดที่บันทึกที่นี่จะถูกรวมเข้ารอบเบิกถัดไปอัตโนมัติ (หน่วยจ่าย) · เบิกฉุกเฉินจะถูกหักออก ส่งคืนจะถูกบวกเพิ่ม</div>
     <form id="mf" class="row" style="align-items:flex-end">
       <div class="seg" id="mk"><button type="button" class="on" data-k="emerg">เบิกฉุกเฉิน</button><button type="button" data-k="return">ส่งคืนคลัง</button></div>
       <div class="grow" style="min-width:240px">${drugPicker('mp')}</div>
@@ -441,105 +477,89 @@ function bindMoves(room){
 }
 async function delMove(id){ if (!confirm('ลบรายการนี้?')) return; try { await api('delMove', {id}); render(); } catch (e){ toast(errText(e.message), true); } }
 
-// ---------- fixed ----------
-function fixedTab(room, d){
-  const bal = new Map(d.balance.map(b => [b.code, b.qty]));
-  const rows = d.fixed.map(f => ({...drug(f.code), fixed: f.qty, min: f.min ?? null, bal: bal.has(f.code) ? bal.get(f.code) : null})).sort((a,b) => a.code.localeCompare(b.code));
-  S.cache.fixedRows = rows;
+// ---------- ยอดยกมา (ค้างเบิก / เบิกเกิน) ----------
+function carryTab(room, d){
+  const rows = d.carry.map(c => ({...drug(c.code), qty: c.qty, at: c.updated_at})).sort((a,b) => a.code.localeCompare(b.code));
+  S.cache.carryRows = rows;
+  const pos = rows.filter(r => r.qty > 0).length, neg = rows.filter(r => r.qty < 0).length;
   return `<div class="card">
-    <div class="row"><div class="grow"><h3 style="margin:0">Min-Max และยอดคงเหลือ</h3>
-      <div class="sub">${rows.length.toLocaleString()} รายการ · หน่วยเป็น "หน่วยจ่าย" · เบิกทุกรอบที่คงเหลือต่ำกว่า <b>Max</b> โดยหลังเติมต้องไม่เกิน Max · <b>Min</b> = จุดเตือน (คงเหลือ ≤ Min = ใกล้หมด) · คงเหลือ = ยอดยกไปหลังรอบล่าสุดที่อนุมัติ</div></div>
-      ${can('admin') ? `<button class="btn" onclick="importRoomModal('${esc(room)}','fixed')">นำเข้า Min-Max จาก Excel</button>
-      <button class="btn" onclick="importRoomModal('${esc(room)}','balance')">นำเข้ายอดตรวจนับ/ยอดยกมา</button>` : ''}
+    <div class="row"><div class="grow"><h3 style="margin:0">ยอดยกมาของห้อง</h3>
+      <div class="sub">หน่วยเป็นหน่วยจ่าย · <b>บวก</b> = ค้างเบิก (เศษไม่ถึง 60%) ${pos} รายการ · <b>ลบ</b> = เบิกเกินไว้จากการปัดขึ้น หักรอบหน้า ${neg} รายการ · ระบบบันทึกให้เองทุกครั้งที่อนุมัติรอบเบิก</div></div>
+      ${can('admin') ? `<button class="btn" onclick="importCarryModal('${esc(room)}')">นำเข้ายอดยกมาจาก Excel</button><button class="btn bad" id="cclr">ล้างยอดยกมาทั้งหมด</button>` : ''}
     </div>
-    ${can('admin') ? `<div class="row" style="margin-top:12px;align-items:flex-end"><div class="grow" style="min-width:240px">${drugPicker('fp','เพิ่ม/แก้ Min-Max ของยา…')}</div><input type="number" id="fmn" placeholder="Min" min="0" step="any" style="width:110px"><input type="number" id="fq" placeholder="Max" min="0" step="any" style="width:110px"><button class="btn pri" id="fadd">บันทึก</button></div>` : ''}
   </div>
   <div class="card" style="padding:0">
     <div class="row" style="padding:12px"><input type="search" id="fs" placeholder="ค้นหารหัส/ชื่อยา" class="grow"><span class="sub" id="fcnt"></span></div>
-    <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t"><thead><tr><th>รหัส</th><th>รายการ</th><th>หน่วยเบิก</th><th class="n">หน่วยจ่าย/หน่วยเบิก</th><th class="n">Min</th><th class="n">Max</th><th class="n">คงเหลือ</th><th>แหล่ง</th></tr></thead><tbody id="fb"></tbody></table></div>
+    <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t"><thead><tr><th>รหัส</th><th>รายการ</th><th>หน่วยคลัง</th><th class="n">หน่วยจ่าย/หน่วยคลัง</th><th class="n">ยอดยกมา</th><th>ความหมาย</th><th class="hide-m">อัปเดต</th></tr></thead><tbody id="fb"></tbody></table></div>
   </div>`;
 }
-function bindFixed(room){
+function bindCarry(room){
   const draw = () => {
     const q = ($('#fs').value || '').trim().toUpperCase();
-    const rows = S.cache.fixedRows.filter(r => !q || r.code.includes(q) || r.name.toUpperCase().includes(q));
+    const rows = S.cache.carryRows.filter(r => !q || r.code.includes(q) || r.name.toUpperCase().includes(q));
     $('#fcnt').textContent = `${rows.length.toLocaleString()} รายการ`;
     $('#fb').innerHTML = rows.length ? rows.map(r => `<tr><td class="cd">${esc(r.code)}</td><td class="nm">${esc(r.name)}</td><td>${esc(r.unit || '')}</td><td class="n">${fmt(r.pack)}</td>
-      <td class="n">${can('admin') ? `<input class="q" type="number" step="any" min="0" value="${r.min ?? ''}" placeholder="-" data-c="${esc(r.code)}" data-t="min">` : (r.min === null ? '<span class="sub">-</span>' : fmt(r.min))}</td>
-      <td class="n">${can('admin') ? `<input class="q" type="number" step="any" min="0" value="${r.fixed}" data-c="${esc(r.code)}" data-t="fixed">` : fmt(r.fixed)}</td>
-      <td class="n">${can('admin') ? `<input class="q" type="number" step="any" value="${r.bal ?? ''}" placeholder="=Fixed" data-c="${esc(r.code)}" data-t="balance">` : (r.bal === null ? '<span class="sub">=Fixed</span>' : fmt(r.bal))}</td>
-      <td>${srcChips(r)}</td></tr>`).join('') : '<tr><td colspan="8" class="empty">ไม่มีข้อมูล</td></tr>';
+      <td class="n">${can('admin') ? `<input class="q" type="number" step="any" value="${r.qty}" data-c="${esc(r.code)}">` : fmt(r.qty)}</td>
+      <td>${r.qty > 0 ? `<span class="chip st-submitted">ค้างเบิก ${fmt(r.qty)}</span>` : `<span class="chip st-approved">เบิกเกิน ${fmt(-r.qty)}</span>`}</td>
+      <td class="hide-m sub">${thDateTime(r.at)}</td></tr>`).join('') : '<tr><td colspan="7" class="empty">ไม่มียอดยกมา</td></tr>';
   };
   $('#fs').oninput = draw; draw();
   $('#fb').addEventListener('change', async e => {
     const i = e.target.closest('input.q'); if (!i) return;
-    const r = S.cache.fixedRows.find(x => x.code === i.dataset.c), t = i.dataset.t;
-    try {
-      if (t === 'balance') await api('setBalance', {room, code: r.code, qty: Number(i.value) || 0});
-      else {
-        const mx = t === 'fixed' ? (Number(i.value) || 0) : r.fixed, mn = t === 'min' ? (i.value === '' ? null : Number(i.value)) : r.min;
-        if (mn !== null && mn >= mx) toast('Min ควรน้อยกว่า Max', true); else if (mn !== null && mx - mn < r.pack) toast(`Max − Min น้อยกว่า 1 หน่วยเบิก (${fmt(r.pack)}) อาจเติมไม่ได้`, true);
-        await api('setFixed', {room, code: r.code, qty: mx, min: mn}); r.fixed = mx; r.min = mn;
-      }
-      if (t === 'balance') r.bal = Number(i.value) || 0;
-      i.classList.add('chg'); toast('บันทึกแล้ว');
-    }
+    try { await api('setCarry', {room, code: i.dataset.c, qty: Number(i.value) || 0}); i.classList.add('chg'); toast('บันทึกแล้ว'); }
     catch (er){ toast(errText(er.message), true); }
   });
-  if (can('admin')){
-    const pk = bindPicker('fp', d => { const r = S.cache.fixedRows.find(x => x.code === d.code); $('#fq').value = r ? r.fixed : ''; $('#fmn').value = r && r.min !== null ? r.min : ''; $('#fmn').focus(); });
-    $('#fadd').onclick = async () => {
-      if (!pk.code) return toast('เลือกยาจากรายการก่อน', true);
-      const mn = $('#fmn').value === '' ? null : Number($('#fmn').value), mx = Number($('#fq').value) || 0;
-      if (mn !== null && mn >= mx) return toast('Min ต้องน้อยกว่า Max', true);
-      try { await api('setFixed', {room, code: pk.code, qty: mx, min: mn}); toast('บันทึกแล้ว'); render(); } catch (er){ toast(errText(er.message), true); }
-    };
-  }
+  const cl = $('#cclr'); if (cl) cl.onclick = async () => {
+    if (!confirm(`ล้างยอดยกมาทั้งหมดของ ${roomName(room)}?\nรอบเบิกถัดไปจะคิดจากยอดจ่ายอย่างเดียว เริ่มนับใหม่`)) return;
+    try { const r = await api('clearCarry', {room}); toast(`ล้างแล้ว ${r.n} รายการ`); render(); } catch (er){ toast(errText(er.message), true); }
+  };
+}
+function importCarryModal(room){
+  importWizard({
+    title: `นำเข้ายอดยกมา — ${roomName(room)}`,
+    fields: {code: /รหัส|code/i, qty: [/ยกไป|ยกมา|ค้าง/i, /จำนวน|qty|quantity/i]},
+    labels: {code:'รหัสยา', qty:'ยอดยกมา (หน่วยจ่าย)'},
+    required: ['code','qty'],
+    note: 'ใช้เมื่อต้องการตั้งยอดค้างเบิกเริ่มต้น เช่น จากไฟล์ Excel ที่คิดยอดไว้ก่อนใช้ระบบ · บวก = ค้างเบิก · ลบ = เบิกเกินไว้แล้ว',
+    extra: `<label class="row" style="margin-top:10px;font-size:14px"><input type="checkbox" id="wr" checked> ล้างยอดยกมาเดิมของห้องนี้ก่อน</label>`,
+    onRows: async (rows, m) => {
+      const r = await api('importCarry', {room, rows: rows.map(x => ({code:x.code, qty: toNum(x.qty) || 0})), replace: $('#wr', m).checked});
+      m.close(); toast(`นำเข้า ${r.n.toLocaleString()} รายการ`);
+      if (r.unknown.length) alert(`ไม่พบรหัสยาในระบบ ${r.unknown.length} รายการ (ข้าม):\n` + r.unknown.slice(0, 60).join(', '));
+      render();
+    }
+  });
 }
 const srcChips = d => `${d.supplier === 'tam' ? '<span class="chip tam">TAM</span>' : '<span class="chip main">คลัง</span>'}${d.buy ? ' <span class="chip buy">ขอซื้อ</span>' : ''}`;
 
-// ---------- report ----------
+// ---------- ยอดใช้รายสัปดาห์ ----------
 async function loadReport(room, n){
   const el = $('#rep');
   try {
     const r = await api('usageReport', {room, n});
-    const fx = new Map(S.cache.room.fixed.map(f => [f.code, f.qty]));
-    const low = Number(ls.get('fs_low') || 1.5), high = Number(ls.get('fs_high') || 6);
-    const rows = [];
-    const codes = new Set([...fx.keys(), ...r.rows.map(x => x.code)]);
-    const um = new Map(r.rows.map(x => [x.code, x]));
-    for (const c of codes){
-      const u = um.get(c) || {avg:0,min:0,max:0,short:0,rounds:0}, f = fx.get(c) || 0;
-      const cover = u.avg > 0 ? f / u.avg : null;
-      let flag = '';
-      if (f > 0 && u.avg > 0 && cover < low) flag = 'low'; else if (f > 0 && r.rounds >= 4 && (u.avg === 0 || cover > high)) flag = 'high'; else if (!f && u.avg > 0) flag = 'nofix';
-      if (u.short) flag = flag || 'low';
-      rows.push({...drug(c), f, ...u, cover, flag});
-    }
-    S.cache.rep = rows;
+    const P = r.periods.map(p => ymd(p.period_start) + '|' + ymd(p.period_end));
+    const by = new Map();
+    for (const x of r.rows){ const k = ymd(x.period_start) + '|' + ymd(x.period_end); if (!by.has(x.code)) by.set(x.code, {}); by.get(x.code)[k] = x.qty; }
+    const rows = [...by.entries()].map(([code, m]) => {
+      const vals = P.map(k => m[k] || 0), sum = vals.reduce((a,b) => a + b, 0), g = drug(code);
+      return {code, g, vals, avg: P.length ? sum / P.length : 0, max: Math.max(0, ...vals), weeks: vals.filter(v => v > 0).length};
+    }).sort((a,b) => a.code.localeCompare(b.code));
+    S.cache.rep = {rows, P, periods: r.periods};
     el.innerHTML = `<div class="card">
-      <div class="row"><div class="grow"><h3 style="margin:0">ยอดใช้ย้อนหลัง</h3><div class="sub">คิดจาก ${r.rounds} รอบล่าสุดที่อนุมัติแล้ว · "พอใช้" = Fixed ÷ ยอดใช้เฉลี่ยต่อรอบ (สัปดาห์)${r.rounds < 4 ? ' · ข้อสังเกต "Fixed มากไป" จะเริ่มแสดงเมื่อมีครบ 4 รอบ' : ''}</div></div>
-      <label class="f">จำนวนรอบ<select id="rn">${[4,8,12,26].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-      <label class="f">พอใช้น้อยกว่า (สัปดาห์)<input type="number" id="rl" value="${low}" step="0.5" style="width:90px"></label>
-      <label class="f">พอใช้มากกว่า (สัปดาห์)<input type="number" id="rh" value="${high}" step="0.5" style="width:90px"></label></div>
-      ${r.rounds ? '' : '<div class="note warn" style="margin-top:10px">ยังไม่มีรอบที่อนุมัติ รายงานจะมีข้อมูลหลังอนุมัติรอบแรก</div>'}
-      <div class="row" style="margin-top:12px"><div class="seg" id="rf"><button class="on" data-f="flag">ควรทบทวน</button><button data-f="low">Fixed น้อยไป/เคยขาด</button><button data-f="high">Fixed มากไป</button><button data-f="nofix">มียอดใช้แต่ไม่มี Fixed</button><button data-f="all">ทั้งหมด</button></div>
-      <input type="search" id="rs" placeholder="ค้นหา" class="grow"><button class="btn sm" id="rx">ส่งออก Excel</button></div>
+      <div class="row"><div class="grow"><h3 style="margin:0">ยอดใช้รายสัปดาห์ (หน่วยจ่าย)</h3><div class="sub">${r.periods.length} สัปดาห์ล่าสุดที่อยู่ในระบบ · ใช้ประกอบการพิจารณาจำนวนเบิกต่อสัปดาห์</div></div>
+      <label class="f">จำนวนสัปดาห์<select id="rn">${[4,8,12,26].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <input type="search" id="rs" placeholder="ค้นหา" style="min-width:200px"><button class="btn sm" id="rx">ส่งออก Excel</button></div>
+      ${r.periods.length ? '' : '<div class="note warn" style="margin-top:10px">ยังไม่มียอดใช้ในระบบ — นำเข้าได้ที่ปุ่ม "สร้างรอบเบิก (อัปโหลดไฟล์ Centrix)" แล้วเลือก "นำเข้าเป็นยอดใช้ย้อนหลัง"</div>'}
     </div>
-    <div class="card" style="padding:0"><div class="tw" style="border:0"><table class="t"><thead><tr><th>รหัส</th><th>รายการ</th><th class="n">Max</th><th class="n">ใช้เฉลี่ย</th><th class="n">ต่ำสุด</th><th class="n">สูงสุด</th><th class="n">พอใช้ (สัปดาห์)</th><th class="n">ครั้งที่ขาด</th><th>ข้อสังเกต</th></tr></thead><tbody id="rb"></tbody></table></div></div>`;
-    let f = 'flag';
-    const FL = {low:'<span class="chip short">Fixed น้อยไป</span>', high:'<span class="chip main">Fixed มากไป</span>', nofix:'<span class="chip buy">ไม่มี Fixed</span>'};
+    <div class="card" style="padding:0"><div class="tw" style="border:0"><table class="t"><thead><tr><th>รหัส</th><th>รายการ</th>${r.periods.map(p => `<th class="n">${periodLabel(p.period_start, p.period_end)}</th>`).join('')}<th class="n">เฉลี่ย/สัปดาห์</th><th class="n">≈ หน่วยคลัง</th><th>หน่วยคลัง</th></tr></thead><tbody id="rb"></tbody></table></div></div>`;
     const draw = () => {
       const q = $('#rs').value.trim().toUpperCase();
-      const list = S.cache.rep.filter(x => (f === 'all' || (f === 'flag' ? x.flag : x.flag === f)) && (!q || x.code.includes(q) || x.name.toUpperCase().includes(q))).sort((a,b) => a.code.localeCompare(b.code));
-      $('#rb').innerHTML = list.length ? list.map(x => `<tr><td class="cd">${esc(x.code)}</td><td class="nm">${esc(x.name)}</td><td class="n">${fmt(x.f)}</td><td class="n">${fmt(Math.round(x.avg*10)/10)}</td><td class="n">${fmt(x.min)}</td><td class="n">${fmt(x.max)}</td><td class="n">${x.cover === null ? '-' : fmt(Math.round(x.cover*10)/10)}</td><td class="n">${x.short || ''}</td><td>${FL[x.flag] || ''}</td></tr>`).join('') : '<tr><td colspan="9" class="empty">ไม่มีรายการ</td></tr>';
+      const list = rows.filter(x => !q || x.code.includes(q) || x.g.name.toUpperCase().includes(q));
+      $('#rb').innerHTML = list.length ? list.slice(0, 1500).map(x => `<tr><td class="cd">${esc(x.code)}</td><td class="nm">${esc(x.g.name)}</td>${x.vals.map(v => `<td class="n">${v ? fmt(v) : '<span class="sub">-</span>'}</td>`).join('')}<td class="n"><b>${fmt(Math.round(x.avg * 10) / 10)}</b></td><td class="n">${fmt(Math.round(x.avg / (x.g.pack || 1) * 100) / 100)}</td><td>${esc(x.g.unit || '')}</td></tr>`).join('') : `<tr><td colspan="${5 + P.length}" class="empty">ไม่มีข้อมูล</td></tr>`;
     };
-    $$('#rf button').forEach(b => b.onclick = () => { f = b.dataset.f; $$('#rf button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
     $('#rs').oninput = draw; draw();
     $('#rn').onchange = () => loadReport(room, Number($('#rn').value));
-    $('#rl').onchange = () => { ls.set('fs_low', $('#rl').value); loadReport(room, n); };
-    $('#rh').onchange = () => { ls.set('fs_high', $('#rh').value); loadReport(room, n); };
-    $('#rx').onclick = () => exportXlsx(`รายงานยอดใช้_${room}.xlsx`, [['รหัส','รายการ','Fixed','ใช้เฉลี่ย','ต่ำสุด','สูงสุด','พอใช้(สัปดาห์)','ครั้งที่ขาด'], ...S.cache.rep.map(x => [x.code, x.name, x.f, x.avg, x.min, x.max, x.cover, x.short])]);
+    $('#rx').onclick = () => exportXlsx(`ยอดใช้รายสัปดาห์_${room}.xlsx`, [['รหัส','รายการ', ...r.periods.map(p => periodLabel(p.period_start, p.period_end)), 'เฉลี่ย/สัปดาห์', 'หน่วยคลัง', 'หน่วยจ่าย/หน่วยคลัง'], ...rows.map(x => [x.code, x.g.name, ...x.vals, x.avg, x.g.unit, x.g.pack])]);
   } catch (e){ el.innerHTML = `<div class="card err">${esc(errText(e.message))}</div>`; }
 }
 function exportXlsx(name, aoa){
@@ -652,28 +672,6 @@ function importWizard({title, fields, labels, required, note, extra = '', onRows
   };
   return m;
 }
-function importRoomModal(room, kind){
-  const isFix = kind === 'fixed';
-  importWizard({
-    title: isFix ? `นำเข้า Min-Max — ${roomName(room)}` : `นำเข้ายอดตรวจนับ / ยอดยกมา — ${roomName(room)}`,
-    fields: isFix ? {code: /รหัส|code/i, qty: [/max/i, /fixed.*จ่าย/i, /fixed/i, /จำนวน|qty|quantity/i], min: [/min/i]}
-                  : {code: /รหัส|code/i, qty: [/ตรวจนับ|นับได้|count/i, /คงเหลือ|bf/i, /ยอด|จำนวน|qty|quantity/i]},
-    labels: {code:'รหัสยา', qty: isFix ? 'Max หรือ Fixed (หน่วยจ่าย)' : 'ยอดนับได้ (หน่วยจ่าย)', min:'Min (หน่วยจ่าย) — ไม่มีก็ได้'},
-    required: ['code','qty'],
-    note: isFix ? 'ไฟล์ Excel ที่มีคอลัมน์รหัสยา + <b>Max</b> (+ <b>Min</b> ถ้ามี) เป็น<b>หน่วยจ่าย</b> · Max ควรมากกว่า Min อย่างน้อย 1 หน่วยเบิก (เช่น 1 กล่อง) ไม่งั้นจะเติมไม่ได้'
-                : 'ใช้หลังตรวจนับประจำปี หรือเมื่อเริ่มใช้ระบบครั้งแรก ยอดนี้จะเป็น "ยอดยกมา" ของรอบเบิกถัดไป (ยาที่ไม่มียอดยกมา ระบบจะถือว่าเริ่มต้นเต็ม Fixed)',
-    extra: `<label class="row" style="margin-top:10px;font-size:14px"><input type="checkbox" id="wr" ${isFix ? 'checked' : ''}> ${isFix ? 'แทนที่ Min-Max เดิมของห้องนี้ทั้งหมด (ยาที่ไม่อยู่ในไฟล์ = ไม่เติมอัตโนมัติ)' : 'ล้างยอดยกมาเดิมของห้องนี้ก่อน (แนะนำหลังตรวจนับ)'}</label>
-      <label class="row" style="font-size:14px"><input type="checkbox" id="wsum"> รหัสซ้ำในไฟล์ให้รวมยอด (เช่น นับแยกหลายจุด)</label>`,
-    onRows: async (rows, m) => {
-      const hasMin = isFix && rows.some(x => 'min' in x);
-      const r = await api(isFix ? 'importFixed' : 'importBalance', {room, hasMin, rows: rows.map(x => ({code:x.code, qty:toNum(x.qty) || 0, min: hasMin ? (Number.isFinite(toNum(x.min)) ? toNum(x.min) : null) : undefined})), replace: $('#wr', m).checked, sum: $('#wsum', m).checked});
-      m.close(); toast(`นำเข้า ${r.n.toLocaleString()} รายการ`);
-      if (r.unknown.length) alert(`ไม่พบรหัสยาในระบบ ${r.unknown.length} รายการ (ข้าม):\n` + r.unknown.slice(0, 60).join(', ') + (r.unknown.length > 60 ? ' …' : ''));
-      render();
-    }
-  });
-}
-
 // ---------- อ่านหัวรายงาน Centrix: ช่วงวันที่ + ชื่อ Store ----------
 function parseDmy(s){
   const m = String(s).match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/); if (!m) return null;
@@ -696,107 +694,189 @@ function reportInfo(rows, hdr){
   info.stores = [...seen];
   return info;
 }
-const lastStore = d => { const r = (d.rounds || []).find(x => x.status !== 'cancelled' && x.usage_file && x.usage_file.includes(' | ')); return r ? r.usage_file.split(' | ').slice(1).join(' | ') : null; };
 
-// ---------- new round ----------
-async function newRoundView(room){
-  const d = await api('roomData', {room, limit:5});
-  const open = d.rounds.find(r => r.status === 'submitted');
-  if (open) return [`<div class="card"><p>${esc(errText('open_round:' + open.id))}</p><a class="btn pri" href="#/round/${open.id}">เปิดรอบ #${open.id}</a></div>`];
-  const today = new Date(); const dow = (today.getDay() + 6) % 7; // 0 = จันทร์
-  const lastMon = new Date(today); lastMon.setDate(today.getDate() - dow - 7);
-  const lastSun = new Date(lastMon); lastSun.setDate(lastMon.getDate() + 6);
-  S.cache.newRound = {room, d, usage: null};
-  return [`
-  <div class="row" style="margin-bottom:10px"><a href="#/room/${encodeURIComponent(room)}/rounds">← ${esc(roomName(room))}</a></div>
-  <div class="card">
-    <h2>สร้างรอบเบิกใหม่ — ${esc(roomName(room))}</h2>
-    <div class="steps"><span class="on">1. อัปโหลดยอดจ่ายจาก Centrix</span><span>2. ตรวจรายการ</span><span>3. ส่งให้ Substock ตรวจ</span></div>
-    <div class="grid2" style="margin-top:12px">
-      <label class="f">ยอดจ่ายตั้งแต่วันที่<input type="date" id="ps" value="${isoDate(lastMon)}"></label>
-      <label class="f">ถึงวันที่<input type="date" id="pe" value="${isoDate(lastSun)}"></label>
-      <label class="f">วันที่เบิก (บนใบเบิก)<input type="date" id="rd" value="${isoDate(today)}"></label>
-    </div>
-    <div class="row" style="margin-top:14px">
-      <button class="btn pri" id="up">📄 เลือกไฟล์ยอดจ่าย (Excel/CSV)</button>
-      <button class="btn" id="nou" title="ไม่มียอดจ่าย เช่น ต้องการเบิกเฉพาะยอดฉุกเฉิน">ไม่มีไฟล์ยอดจ่าย</button>
-      <span class="sub">ไฟล์ export ยอดจ่ายยาของห้องนี้จาก Centrix (รหัสยา + จำนวน)</span>
-    </div>
-  </div>
-  <div id="pv"></div>`, () => bindNewRound(room)];
+// ---------- อ่านไฟล์ Centrix (Dispensing Summary) แยกตาม Store ----------
+function parseCentrix(wb, fileName, includeSupply){
+  let best = null;
+  for (const n of wb.SheetNames){
+    const rows = sheetRows(wb, n), hdr = guessHeader(rows), cols = colScores(rows, hdr);
+    const hit = Math.max(0, ...cols.map(c => c.codeHit));
+    if (!best || hit > best.hit) best = {rows, hdr, cols, hit};
+  }
+  const {rows, hdr, cols} = best;
+  const map = autoMap(cols, {code: /รหัส|code/i, qty: [/quantity/i, /จำนวน|qty/i], name: [/item name|ชื่อ/i], uom: [/^uom$/i, /หน่วย/i], type: [/item type|ประเภท/i]});
+  if (map.code === undefined || map.qty === undefined) throw new Error('หาคอลัมน์รหัสยา (Item Code) หรือจำนวน (Quantity) ในไฟล์ไม่เจอ');
+  const info = reportInfo(rows, hdr);
+  const storeNames = S.allRooms.map(r => r.centrix_store).filter(Boolean);
+  const headCode = String((rows[hdr] || [])[map.code] ?? '').trim().toUpperCase();
+  const buckets = new Map(); let cur = '', skipped = 0;
+  for (let i = hdr + 1; i < rows.length; i++){
+    const r = rows[i] || [], filled = r.filter(v => String(v ?? '').trim() !== '');
+    if (!filled.length) continue;
+    const c = String(r[map.code] ?? '').trim().toUpperCase();
+    if (!c){
+      if (filled.length === 1 && !Number.isFinite(toNum(filled[0]))){ const t = norm(filled[0]); if (storeNames.includes(t) || /pharmacy|store|ห้องยา|คลัง/i.test(t)) cur = t; }
+      continue;
+    }
+    if (c === headCode) continue; // หัวตารางซ้ำทุกหน้า
+    const q = toNum(r[map.qty]); if (!Number.isFinite(q)) continue;
+    if (map.type !== undefined && !includeSupply){ const t = String(r[map.type] ?? '').toUpperCase(); if (t && !t.includes('MEDICINE')){ skipped++; continue; } }
+    if (!buckets.has(cur)) buckets.set(cur, {usage:{}, names:{}, uoms:{}});
+    const b = buckets.get(cur);
+    b.usage[c] = (b.usage[c] || 0) + q;
+    if (map.name !== undefined) b.names[c] = norm(r[map.name]);
+    if (map.uom !== undefined) b.uoms[c] = norm(r[map.uom]);
+  }
+  return [...buckets.entries()].map(([store, b]) => ({file: fileName, store, from: info.from, to: info.to, ...b, skipped}));
 }
-function bindNewRound(room){
-  const st = S.cache.newRound;
-  $('#up').onclick = () => importWizard({
-    title: 'อ่านยอดจ่ายจากไฟล์',
-    fields: {code: /รหัส|code/i, qty: [/quantity/i, /จำนวน|qty/i, /ยอด|ใช้|จ่าย/i], name: [/item name|ชื่อ|รายละเอียด/i, /name/i], unit: [/^uom$/i, /หน่วย|unit/i]},
-    labels: {code:'รหัสยา', qty:'จำนวนจ่าย (หน่วยจ่าย)', name:'ชื่อยา (ไม่บังคับ)', unit:'หน่วย (ไม่บังคับ)'},
-    required: ['code','qty'],
-    note: 'แนะนำไฟล์ <b>Dispensing Summary (All Store)</b> จาก Centrix เลือก Store ของห้องนี้ · ระบบหาคอลัมน์ Item Code / Quantity ให้อัตโนมัติ · รหัสซ้ำจะถูกรวมยอด',
-    onRows: async (rows, m, fileName, meta) => {
-      const usage = {}, info2 = {};
-      for (const r of rows){ const q = toNum(r.qty); if (!Number.isFinite(q)) continue; usage[r.code] = (usage[r.code] || 0) + q; if (!info2[r.code]) info2[r.code] = {name: norm(r.name), unit: norm(r.unit)}; }
-      st.fileInfo = info2;
-      const info = reportInfo(meta.rows, meta.hdr);
-      if (info.from) $('#ps').value = info.from;
-      if (info.to) $('#pe').value = info.to;
-      st.usage = usage; st.file = fileName; st.stores = info.stores; m.close(); preview();
-    }
-  });
-  $('#nou').onclick = () => { st.usage = {}; st.file = null; preview(); };
-  const preview = () => {
-    const d = st.d, fx = new Map(d.fixed.map(f => [f.code, f.qty])), fmin = new Map(d.fixed.map(f => [f.code, f.min ?? null])), bal = new Map(d.balance.map(b => [b.code, b.qty]));
-    const em = {}, rt = {};
-    for (const m of d.moves) (m.kind === 'emerg' ? em : rt)[m.code] = ((m.kind === 'emerg' ? em : rt)[m.code] || 0) + m.qty;
-    const codes = Object.keys(st.usage);
-    const unknown = codes.filter(c => !S.drugs.has(c));
-    const known = codes.filter(c => S.drugs.has(c));
-    const noFix = known.filter(c => !(fx.get(c) > 0));
-    const all = new Set([...fx.keys(), ...known, ...Object.keys(em), ...Object.keys(rt)]);
-    const lines = [];
-    for (const c of all){
-      const G = fx.get(c) || 0, bf = bal.has(c) ? bal.get(c) : G, e = em[c] || 0, t = rt[c] || 0, L = st.usage[c] || 0, g = drug(c);
-      const mn = G > 0 ? (fmin.get(c) ?? null) : null;
-      const rem = bf + e - t - L, s = suggest(G, bf + e - t, L, g.pack, mn);
-      lines.push({code:c, G, mn, bf, e, t, L, rem, s, g, f: flags(G, mn, rem, s, g.pack)});
-    }
-    const refill = lines.filter(l => l.s > 0 || l.f.stuck), short = lines.filter(l => l.rem < 0 && l.G > 0), stuckN = lines.filter(l => l.f.stuck).length;
-    $$('.steps span')[0].className = 'done'; $$('.steps span')[1].className = 'on';
-    $('#pv').innerHTML = `<div class="card">
-      <h3>ผลการคำนวณเบื้องต้น ${st.file ? `<span class="sub">— ${esc(st.file)}</span>` : ''}</h3>
-      <div class="stats">
-        <div class="stat"><b>${known.length.toLocaleString()}</b><span>รหัสยาที่มียอดจ่าย</span></div>
-        <div class="stat"><b>${refill.length.toLocaleString()}</b><span>รายการที่ต้องเติม</span></div>
-        <div class="stat"><b style="color:var(--bad)">${short.length.toLocaleString()}</b><span>ใช้เกินของที่มี (ฉุกเฉิน)</span></div>
-        <div class="stat"><b>${d.moves.length}</b><span>ยอดฉุกเฉิน/คืนที่จะรวม</span></div>
-      </div>
-      ${st.stores && st.stores.length ? `<div class="note" style="margin-bottom:8px">Store ในไฟล์: <b>${esc(st.stores.join(', '))}</b>${st.stores.length > 1 ? ' — <b style="color:var(--bad)">มีหลาย Store ยอดจะถูกรวมกัน ตรวจว่าเลือก Store ถูกห้อง</b>' : ''}</div>` : ''}
-      ${st.stores && st.stores.length && lastStore(st.d) && lastStore(st.d) !== st.stores.join(', ') ? `<div class="note bad" style="margin-bottom:8px">รอบก่อนใช้ Store "<b>${esc(lastStore(st.d))}</b>" แต่ไฟล์นี้เป็น "<b>${esc(st.stores.join(', '))}</b>" — ตรวจว่าไม่ได้ใช้ไฟล์ของห้องอื่น</div>` : ''}
-      ${unknown.length ? `<div class="note bad" style="margin-bottom:8px"><b>ไม่พบรหัสยาในระบบ ${unknown.length} รายการ</b> (จะไม่ถูกนำมาคิด): ${esc(unknown.slice(0, 40).join(', '))}${unknown.length > 40 ? ' …' : ''}
-        ${can('admin') && st.fileInfo ? `<div style="margin-top:8px"><button class="btn sm" id="addu">เพิ่ม ${unknown.length} รหัสนี้เข้ารายการยา</button> <span class="sub">ใช้ชื่อและหน่วยจากไฟล์ (1 หน่วยเบิก = 1 หน่วยจ่าย แก้ภายหลังได้ที่ตั้งค่าระบบ)</span></div>` : ''}</div>` : ''}
-      ${stuckN ? `<div class="note warn" style="margin-bottom:8px"><b>${stuckN} รายการใกล้หมด แต่เติม 1 หน่วยเบิกแล้วจะเกิน Max</b> — ระบบยังไม่เบิกให้ ควรตรวจว่า Max เล็กกว่า 1 หน่วยเบิก (เช่น 1 กล่อง) หรือห่างจาก Min ไม่พอหรือไม่</div>` : ''}
-      ${noFix.length ? `<div class="note warn" style="margin-bottom:8px">มียอดจ่ายแต่ไม่มี Fixed ในห้องนี้ ${noFix.length} รายการ — ระบบจะไม่เติมให้อัตโนมัติ (Substock เพิ่มยอดเองได้ในขั้นตรวจ)</div>` : ''}
-      ${!st.file ? '<div class="note warn" style="margin-bottom:8px">ไม่มีไฟล์ยอดจ่าย — ระบบคิดยอดเติมจากยอดฉุกเฉิน/ส่งคืนเท่านั้น</div>' : ''}
-      <label class="f" style="margin-top:6px">หมายเหตุถึง Substock (ถ้ามี)<textarea id="nt" rows="2"></textarea></label>
-      <div class="row end" style="margin-top:12px"><button class="btn pri" id="sb">ส่งให้ Substock ตรวจ →</button></div>
+
+// ---------- สร้างรอบเบิก / นำเข้ายอดใช้ย้อนหลัง (หลายไฟล์) ----------
+async function newRoundView(roomHint){
+  if (!can('pharm')) return ['<div class="card">เฉพาะเจ้าหน้าที่ Substock และผู้ดูแลระบบ</div>'];
+  S.cache.nr = {entries: [], roomHint: roomHint || '', mode: 'round', rd: {}};
+  return [`
+  <div class="row" style="margin-bottom:10px"><a href="#/">← กลับ</a></div>
+  <div class="card">
+    <h2>อัปโหลดไฟล์ยอดจ่ายจาก Centrix</h2>
+    <div class="sub">เลือกได้หลายไฟล์พร้อมกัน ระบบดูชื่อ Store ในไฟล์แล้วจับเข้าห้องให้เอง · ใช้รายงาน <b>Dispensing Summary (All Store)</b></div>
+    <div class="row" style="margin-top:12px">
+      <div class="seg" id="nm"><button class="on" data-m="round">สร้างรอบเบิก</button><button data-m="hist">นำเข้าเป็นยอดใช้ย้อนหลัง (ไม่สร้างรอบเบิก)</button></div>
+      <label class="row" style="font-size:14px"><input type="checkbox" id="nsup"> รวมเวชภัณฑ์ (MEDSUPPLY)</label>
     </div>
-    <div class="card" style="padding:0"><div class="row" style="padding:12px"><b class="grow">ตัวอย่างรายการที่ต้องเติม</b><span class="sub">${refill.length} รายการ</span></div>
-    <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0;max-height:50vh"><table class="t"><thead><tr><th>รหัส</th><th>รายการ</th><th class="n">Min</th><th class="n">Max</th><th class="n">ยกมา</th><th class="n">ใช้</th><th class="n">คงเหลือ</th><th class="n">เติม</th><th>หน่วย</th><th class="n">หลังเติม</th></tr></thead>
-    <tbody>${refill.sort((a,b) => a.code.localeCompare(b.code)).map(l => `<tr class="${l.rem < 0 && l.G > 0 ? 'neg' : ''}"><td class="cd">${esc(l.code)}</td><td class="nm">${esc(l.g.name)}</td><td class="n">${l.mn === null ? '' : fmt(l.mn)}</td><td class="n">${fmt(l.G)}</td><td class="n">${fmt(l.bf)}</td><td class="n">${fmt(l.L)}</td><td class="n">${fmt(l.rem)}${flagChips(l.f)}</td><td class="n big">${fmt(l.s)}</td><td>${esc(l.g.unit || '')}</td><td class="n">${fmt(l.f.after)}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">ไม่มีรายการที่ต้องเติม</td></tr>'}</tbody></table></div></div>`;
-    const au = $('#addu'); if (au) au.onclick = async () => {
-      au.disabled = true;
+    <div class="drop" id="dz"><input type="file" id="nf" multiple accept=".xls,.xlsx,.csv"><div><b>ลากไฟล์มาวางที่นี่</b> หรือ <u>กดเลือกไฟล์</u></div><div class="sub">.xls / .xlsx จาก Centrix · ห้องละไฟล์ หรือไฟล์เดียวหลายห้องก็ได้</div></div>
+    <div class="row" style="margin-top:10px" id="nrdw"><label class="f">วันที่เบิก (บนใบเบิก)<input type="date" id="rd" value="${isoDate(new Date())}"></label></div>
+    <div class="note" id="nmh" style="margin-top:10px">โหมดสร้างรอบเบิก: ระบบคิดยอดเบิกจากยอดจ่าย + ยอดยกมา แล้วสร้างรอบให้ Substock ตรวจและอนุมัติ ห้องละ 1 รอบ</div>
+  </div>
+  <div id="ne"></div>`, bindNewRound];
+}
+async function nrRoomData(room){
+  const st = S.cache.nr;
+  if (!st.rd[room]) st.rd[room] = await api('roomData', {room, limit: 10});
+  return st.rd[room];
+}
+function bindNewRound(){
+  const st = S.cache.nr, dz = $('#dz');
+  $$('#nm button').forEach(b => b.onclick = () => {
+    st.mode = b.dataset.m; $$('#nm button').forEach(x => x.classList.toggle('on', x === b));
+    $('#nrdw').classList.toggle('hidden', st.mode !== 'round');
+    $('#nmh').textContent = st.mode === 'round' ? 'โหมดสร้างรอบเบิก: ระบบคิดยอดเบิกจากยอดจ่าย + ยอดยกมา แล้วสร้างรอบให้ Substock ตรวจและอนุมัติ ห้องละ 1 รอบ'
+      : 'โหมดยอดใช้ย้อนหลัง: เก็บยอดจ่ายของแต่ละสัปดาห์ไว้แสดงประกอบการพิจารณาในหน้าตรวจ ไม่สร้างรอบเบิกและไม่กระทบยอดยกมา (ใส่ได้หลายสัปดาห์พร้อมกัน)';
+    drawEntries();
+  });
+  const addFiles = async files => {
+    const box = $('#ne'); box.innerHTML = '<div class="loading">กำลังอ่านไฟล์…</div>';
+    const errs = [];
+    for (const f of files){
       try {
-        await api('importDrugs', {keepFlags: true, rows: unknown.map(c => ({code: c, name: (st.fileInfo[c] || {}).name || c, unit: (st.fileInfo[c] || {}).unit || null, pack: 1}))});
-        await boot(); toast(`เพิ่ม ${unknown.length} รายการแล้ว`); preview();
-      } catch (e){ toast(errText(e.message), true); au.disabled = false; }
-    };
-    $('#sb').onclick = async () => {
-      const btn = $('#sb'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> กำลังสร้างรอบ';
+        const parts = parseCentrix(await readBook(f), f.name, $('#nsup').checked);
+        for (const p of parts){
+          const room = (S.allRooms.find(r => r.centrix_store && r.centrix_store === p.store) || {}).code || (parts.length === 1 && st.roomHint) || '';
+          st.entries.push({...p, room});
+        }
+        if (!parts.length) errs.push(`${f.name}: ไม่พบรายการยา`);
+      } catch (e){ errs.push(`${f.name}: ${e.message}`); }
+    }
+    st.errs = errs;
+    await drawEntries();
+  };
+  $('#nf').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); addFiles([...e.dataTransfer.files]); });
+}
+function nrCalc(e, rd){
+  // คำนวณยอดเบิกเบื้องต้นของไฟล์นี้ (เหมือนฝั่งเซิร์ฟเวอร์)
+  const carry = new Map(rd.carry.map(c => [c.code, c.qty])), em = {}, rt = {};
+  for (const m of rd.moves) (m.kind === 'emerg' ? em : rt)[m.code] = ((m.kind === 'emerg' ? em : rt)[m.code] || 0) + m.qty;
+  const known = Object.keys(e.usage).filter(c => S.drugs.has(c));
+  const codes = new Set([...known, ...carry.keys(), ...Object.keys(em), ...Object.keys(rt)]);
+  let req = 0, hold = 0, up = 0;
+  for (const c of codes){
+    const g = drug(c), l = {bf: carry.get(c) || 0, usage: e.usage[c] || 0, emerg: em[c] || 0, ret: rt[c] || 0, g};
+    const t = lineTotal(l), q = requisition(t, g.pack);
+    if (q > 0) req++; else if (t > 0) hold++;
+    if (q > 0 && lineCarry(l, q) < 0) up++;
+  }
+  return {req, hold, up, carryN: carry.size, moves: rd.moves.length};
+}
+async function drawEntries(){
+  const st = S.cache.nr, box = $('#ne');
+  const roomOpt = sel => `<option value="">— เลือกห้อง —</option>` + S.rooms.map(r => `<option value="${esc(r.code)}" ${sel === r.code ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  if (!st.entries.length){ box.innerHTML = st.errs && st.errs.length ? `<div class="note bad">${st.errs.map(esc).join('<br>')}</div>` : ''; return; }
+  for (const e of st.entries) if (e.room) await nrRoomData(e.room);
+  const unknown = new Map();
+  const rowsHtml = st.entries.map((e, i) => {
+    const codes = Object.keys(e.usage), unk = codes.filter(c => !S.drugs.has(c));
+    for (const c of unk){ const u = unknown.get(c) || {name: e.names[c] || '', uom: e.uoms[c] || '', rooms: new Set()}; if (e.room) u.rooms.add(roomName(e.room)); unknown.set(c, u); }
+    const rd = e.room ? st.rd[e.room] : null, warn = [];
+    let calc = null;
+    if (rd && st.mode === 'round'){
+      calc = nrCalc(e, rd);
+      const open = rd.rounds.find(r => r.status === 'submitted');
+      if (open) warn.push(`ห้องนี้มีรอบ #${open.id} รอตรวจอยู่ ต้องอนุมัติหรือยกเลิกก่อน`);
+      if (st.entries.filter(x => x.room === e.room).length > 1) warn.push('มีมากกว่า 1 ไฟล์ที่เป็นห้องนี้');
+    }
+    if (rd && e.from && e.to && rd.periods.some(p => ymd(p.period_start) === e.from && ymd(p.period_end) === e.to && p.has_round)) warn.push('สัปดาห์นี้ของห้องนี้มีรอบเบิกแล้ว');
+    if (!e.room) warn.push(`ไม่รู้ว่าเป็นห้องไหน${e.store ? ` (Store "${e.store}")` : ''} — เลือกห้อง`);
+    if (!e.from || !e.to) warn.push('ใส่ช่วงวันที่ของยอดจ่าย');
+    e.ok = !warn.length;
+    return `<tr><td><b>${esc(e.file)}</b><div class="sub">${esc(e.store || '(ไม่มีชื่อ Store)')}${e.skipped ? ` · ข้ามเวชภัณฑ์ ${e.skipped}` : ''}</div></td>
+      <td><select data-i="${i}" data-f="room">${roomOpt(e.room)}</select></td>
+      <td><input type="date" data-i="${i}" data-f="from" value="${e.from || ''}" style="width:140px"><br><input type="date" data-i="${i}" data-f="to" value="${e.to || ''}" style="width:140px;margin-top:4px"></td>
+      <td class="n">${codes.length}${unk.length ? `<div class="sub" style="color:var(--bad)">ไม่มีหน่วยคลัง ${unk.length}</div>` : ''}</td>
+      ${st.mode === 'round' ? `<td class="n">${calc ? `<b>${calc.req}</b>` : '-'}</td><td class="n">${calc ? calc.hold : '-'}</td><td class="n">${calc ? calc.up : '-'}</td><td class="n">${calc ? `${calc.carryN}${calc.moves ? `<div class="sub">ฉุกเฉิน/คืน ${calc.moves}</div>` : ''}` : '-'}</td>` : ''}
+      <td>${warn.length ? warn.map(w => `<div class="sub" style="color:var(--bad)">• ${esc(w)}</div>`).join('') : '<span class="chip st-received">พร้อม</span>'}</td>
+      <td><button class="btn sm bad" data-del="${i}">ลบ</button></td></tr>`;
+  }).join('');
+  const unkHtml = unknown.size ? `<div class="card" style="border-color:var(--warn)">
+    <h3>รหัสยาที่ยังไม่มีหน่วยคลัง ${unknown.size} รหัส</h3>
+    <div class="sub" style="margin-bottom:8px">ถ้าไม่ใส่ ระบบจะข้ามรหัสเหล่านี้ (ยอดจ่ายยังถูกเก็บไว้ในยอดใช้รายสัปดาห์) ${can('admin') ? '· ใส่หน่วยคลังและจำนวนต่อหน่วยแล้วกดบันทึก' : '· แจ้งผู้ดูแลระบบให้เพิ่มรายการยา'}</div>
+    <div class="tw" style="max-height:360px"><table class="t"><thead><tr><th>รหัส</th><th>ชื่อยา</th><th>หน่วยจ่าย</th><th>ห้อง</th>${can('admin') ? '<th>หน่วยคลัง</th><th>จำนวน/หน่วยคลัง</th><th>แหล่ง</th>' : ''}</tr></thead><tbody id="unkb">
+    ${[...unknown.entries()].sort((a,b) => a[0].localeCompare(b[0])).map(([c, u]) => `<tr data-c="${esc(c)}"><td class="cd">${esc(c)}</td><td class="nm">${esc(u.name)}</td><td>${esc(u.uom)}</td><td>${esc([...u.rooms].join(', '))}</td>
+      ${can('admin') ? `<td><input type="text" data-f="unit" placeholder="เช่น BX100TAB" style="width:120px"></td><td><input type="number" data-f="pack" min="0" step="any" style="width:90px"></td><td><select data-f="sup"><option value="main">คลัง</option><option value="tam">TAM</option></select></td>` : ''}</tr>`).join('')}
+    </tbody></table></div>
+    ${can('admin') ? '<div class="row end" style="margin-top:10px"><button class="btn" id="unks">บันทึกรายการยาที่กรอกจำนวนแล้ว</button></div>' : ''}</div>` : '';
+  const allOk = st.entries.every(e => e.ok);
+  box.innerHTML = `${st.errs && st.errs.length ? `<div class="note bad" style="margin-bottom:12px">${st.errs.map(esc).join('<br>')}</div>` : ''}
+  <div class="card" style="padding:0">
+    <div class="row" style="padding:12px"><b class="grow">ไฟล์ที่อ่านได้ ${st.entries.length} ชุด</b><span class="sub">${st.mode === 'round' ? 'ตัวเลขเป็นผลคำนวณเบื้องต้น' : 'ยอดใช้ย้อนหลัง'}</span></div>
+    <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0;max-height:none"><table class="t">
+      <thead><tr><th>ไฟล์ / Store</th><th>ห้อง</th><th>ช่วงยอดจ่าย</th><th class="n">รหัสยา</th>${st.mode === 'round' ? '<th class="n">ต้องเบิก</th><th class="n">ยังไม่เบิก (ยกไป)</th><th class="n">ปัดขึ้น</th><th class="n">ยอดยกมา</th>' : ''}<th>สถานะ</th><th></th></tr></thead>
+      <tbody id="neb">${rowsHtml}</tbody></table></div>
+  </div>
+  ${unkHtml}
+  <div class="card"><div class="row"><span class="grow sub">${allOk ? '' : 'แก้รายการที่มีเครื่องหมายสีแดงก่อน'}</span>
+    <button class="btn pri" id="nsub" ${allOk ? '' : 'disabled'}>${st.mode === 'round' ? `สร้างรอบเบิก ${st.entries.length} ห้อง →` : `บันทึกยอดใช้ย้อนหลัง ${st.entries.length} ชุด`}</button></div>
+    <div id="nres"></div></div>`;
+  $$('#neb [data-f]').forEach(inp => inp.onchange = async () => { const e = st.entries[+inp.dataset.i]; e[inp.dataset.f] = inp.value; await drawEntries(); });
+  $$('#neb [data-del]').forEach(b => b.onclick = async () => { st.entries.splice(+b.dataset.del, 1); await drawEntries(); });
+  const us = $('#unks'); if (us) us.onclick = async () => {
+    const rows = $$('#unkb tr').map(tr => ({code: tr.dataset.c, unit: $('[data-f=unit]', tr).value.trim(), pack: Number($('[data-f=pack]', tr).value), sup: $('[data-f=sup]', tr).value, tr}))
+      .filter(r => r.pack > 0).map(r => { const u = unknown.get(r.code); return {code: r.code, name: u.name || r.code, unit: r.unit || (r.pack === 1 ? u.uom : `${r.pack} ${u.uom}`), pack: r.pack, supplier: r.sup}; });
+    if (!rows.length) return toast('กรอกจำนวนต่อหน่วยคลังอย่างน้อย 1 รายการ', true);
+    try { await api('importDrugs', {rows, keepFlags: false}); await boot(); toast(`เพิ่มรายการยา ${rows.length} รหัสแล้ว`); await drawEntries(); }
+    catch (er){ toast(errText(er.message), true); }
+  };
+  $('#nsub').onclick = async () => {
+    const btn = $('#nsub'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> กำลังบันทึก';
+    const res = [];
+    for (const e of st.entries){
       try {
-        const r = await api('createRound', {room, usage: st.usage, file: st.file ? st.file + (st.stores && st.stores.length ? ' | ' + st.stores.join(', ') : '') : null, period_start: $('#ps').value, period_end: $('#pe').value, req_date: $('#rd').value, note: $('#nt').value.trim()});
-        toast(`สร้างรอบ #${r.id} แล้ว`); go(`#/round/${r.id}`);
-      } catch (er){ toast(errText(er.message), true); btn.disabled = false; btn.textContent = 'ส่งให้ Substock ตรวจ →'; }
-    };
+        if (st.mode === 'round'){
+          const r = await api('createRound', {room: e.room, usage: e.usage, uoms: e.uoms, period_start: e.from, period_end: e.to, req_date: $('#rd').value, file: `${e.file}${e.store ? ' | ' + e.store : ''}`});
+          res.push(`<div>✓ ${esc(roomName(e.room))}: สร้าง <a href="#/round/${r.id}">รอบ #${r.id}</a> (${r.lines} รายการ${r.unknown.length ? `, ข้ามรหัสที่ไม่มีหน่วยคลัง ${r.unknown.length}` : ''})</div>`);
+        } else {
+          const r = await api('importUsage', {room: e.room, usage: e.usage, uoms: e.uoms, period_start: e.from, period_end: e.to});
+          res.push(`<div>✓ ${esc(roomName(e.room))} ${periodLabel(e.from, e.to)}: บันทึก ${r.n} รายการ</div>`);
+        }
+        e.done = true;
+      } catch (er){ res.push(`<div style="color:var(--bad)">✗ ${esc(roomName(e.room))} ${esc(e.file)}: ${esc(errText(er.message))}</div>`); }
+    }
+    st.entries = st.entries.filter(e => !e.done); st.rd = {};
+    try { await boot(); } catch (e){}
+    $('#nres').innerHTML = `<div class="note" style="margin-top:10px">${res.join('')}</div>`;
+    btn.textContent = 'เสร็จแล้ว';
+    if (!st.entries.length) toast('บันทึกเรียบร้อย');
   };
 }
 
@@ -804,48 +884,59 @@ function bindNewRound(room){
 async function roundView(id){
   const d = await api('round', {id});
   const r = d.round; S.curRoundRoom = r.room;
-  const lines = d.lines.map(l => { const g = drug(l.code); const K = l.bf + l.emerg - l.ret; const fin = l.adjust ?? l.suggest; return {...l, g, K, rem: K - l.usage, short: K - l.usage < 0 && l.fixed > 0, final: fin, f: flags(l.fixed, l.min, K - l.usage, fin, g.pack)}; });
-  lines.sort((a,b) => a.code.localeCompare(b.code));
-  S.cache.round = {r, lines, moves: d.moves, edits: {}, adds: []};
+  const P = d.hist.periods.map(p => ({k: ymd(p.period_start) + '|' + ymd(p.period_end), label: periodLabel(p.period_start, p.period_end)}));
+  const H = new Map();
+  for (const x of d.hist.rows){ const k = ymd(x.period_start) + '|' + ymd(x.period_end); if (!H.has(x.code)) H.set(x.code, {}); H.get(x.code)[k] = x.qty; }
+  const lines = d.lines.map(l => {
+    const g = drug(l.code), final = l.adjust ?? l.suggest, hv = P.map(p => (H.get(l.code) || {})[p.k] || 0), weeks = [...hv, l.usage];
+    return {...l, g, final, hv, avg: weeks.reduce((a,b) => a + b, 0) / weeks.length};
+  }).sort((a,b) => a.code.localeCompare(b.code));
+  S.cache.round = {r, lines, moves: d.moves, P, edits: {}, adds: []};
   const editable = r.status === 'submitted' && can('pharm');
   const cnt = k => lines.filter(l => l.final > 0 && formOf(l.g) === k).length;
-  const refillN = lines.filter(l => l.final > 0).length, shortN = lines.filter(l => l.short).length, adjN = lines.filter(l => l.adjust !== null && l.adjust !== l.suggest).length;
+  const reqN = lines.filter(l => l.final > 0).length, holdN = lines.filter(l => l.final === 0 && lineTotal(l) > 0).length;
+  const upN = lines.filter(l => l.final > 0 && l.final === l.suggest && lineCarry(l, l.final) < 0).length;
+  const adjN = lines.filter(l => l.adjust !== null && l.adjust !== l.suggest).length;
   const steps = ['submitted','approved','received'], si = steps.indexOf(r.status);
+  const [fname, fstore] = String(r.usage_file || '').split(' | ');
   return [`
   <div class="row" style="margin-bottom:10px"><a href="#/room/${encodeURIComponent(r.room)}/rounds">← ${esc(roomName(r.room))}</a></div>
   <div class="card">
     <div class="row"><div class="grow"><h2>รอบเบิก #${r.id} — ${esc(roomName(r.room))} <span class="chip st-${r.status}">${ST_TH[r.status]}</span></h2>
-      <div class="sub">ยอดจ่าย ${thDate(r.period_start)} – ${thDate(r.period_end)} · วันที่เบิก ${thDate(r.req_date)}${r.usage_file ? ` · ไฟล์ ${esc(r.usage_file)}` : ''}</div></div>
+      <div class="sub">ยอดจ่าย ${thDate(r.period_start)} – ${thDate(r.period_end)} · วันที่เบิก ${thDate(r.req_date)}${fname ? ` · ไฟล์ ${esc(fname)}` : ''}${fstore ? ` · ${esc(fstore)}` : ''}</div></div>
       <button class="btn" onclick="printModal()">🖨 พิมพ์ใบเบิก</button>
       <button class="btn" onclick="exportRound()">ส่งออก Excel</button>
+      ${can('pharm') && r.status !== 'cancelled' ? '<button class="btn" onclick="copyMid()">📋 คัดลอกไปคีย์ Mid app</button>' : ''}
     </div>
     ${r.status !== 'cancelled' ? `<div class="steps" style="margin-top:10px">
       <span class="done">ส่งยอด · ${esc(who(r.created_by))} ${thDateTime(r.created_at)}</span>
       <span class="${si >= 1 ? 'done' : 'on'}">Substock ตรวจ/อนุมัติ${r.approved_by ? ` · ${esc(who(r.approved_by))} ${thDateTime(r.approved_at)}` : ''}</span>
-      <span class="${si >= 2 ? 'done' : si === 1 ? 'on' : ''}">ห้องยารับยา${r.received_by ? ` · ${esc(who(r.received_by))} ${thDateTime(r.received_at)}` : ''}</span></div>`
+      <span class="${si >= 2 ? 'done' : si === 1 ? 'on' : ''}">รับยา${r.received_by ? ` · ${esc(who(r.received_by))} ${thDateTime(r.received_at)}` : ''}</span></div>`
       : `<div class="note" style="margin-top:10px">ยกเลิกโดย ${esc(who(r.cancelled_by))} ${thDateTime(r.cancelled_at)}</div>`}
     ${r.note ? `<div class="note" style="margin-top:10px">หมายเหตุ: ${esc(r.note)}</div>` : ''}
     <div class="stats">
-      <div class="stat"><b>${refillN}</b><span>รายการที่เบิก</span></div>
+      <div class="stat"><b>${reqN}</b><span>รายการที่เบิก</span></div>
       ${FORMS.map(f => `<div class="stat"><b>${cnt(f.key)}</b><span>ใบ${f.short}</span></div>`).join('')}
-      <div class="stat"><b style="color:var(--bad)">${shortN}</b><span>ใช้เกินของที่มี</span></div>
+      <div class="stat"><b>${holdN}</b><span>ยังไม่เบิก (ยกไป)</span></div>
+      <div class="stat"><b>${upN}</b><span>ปัดขึ้น</span></div>
     </div>
-    <div class="row end">
+    ${P.length ? `<div class="sub">แสดงยอดใช้ย้อนหลัง ${P.length} สัปดาห์ + สัปดาห์นี้ เพื่อประกอบการพิจารณา</div>` : '<div class="note warn">ยังไม่มียอดใช้ย้อนหลังของห้องนี้ — นำเข้าได้จากปุ่มสร้างรอบเบิก → "นำเข้าเป็นยอดใช้ย้อนหลัง"</div>'}
+    <div class="row end" style="margin-top:10px">
       ${r.status === 'submitted' && (r.created_by === S.user.id || can('pharm')) ? '<button class="btn bad" id="cx">ยกเลิกรอบนี้</button>' : ''}
-      ${editable ? '<button class="btn" id="sv" disabled>บันทึกการแก้ไข</button><button class="btn ok" id="ap">✓ อนุมัติ</button>' : ''}
+      ${editable ? '<button class="btn" id="sv" disabled>บันทึกการแก้ไข</button><button class="btn ok" id="ap">✓ ยืนยันและสร้างใบเบิก</button>' : ''}
       ${r.status === 'submitted' && !can('pharm') ? '<span class="sub">รอ Substock ตรวจและอนุมัติ</span>' : ''}
       ${r.status === 'approved' ? '<button class="btn ok" id="rc">ยืนยันรับยาครบแล้ว</button>' : ''}
     </div>
   </div>
   <div class="card" style="padding:0">
     <div class="row" style="padding:12px">
-      <div class="seg" id="lf"><button class="on" data-f="refill">ที่เบิก (${refillN})</button><button data-f="short">ใช้เกิน (${shortN})</button>${adjN ? `<button data-f="adj">แก้ยอด (${adjN})</button>` : ''}<button data-f="all">ทั้งหมด (${lines.length})</button></div>
+      <div class="seg" id="lf"><button class="on" data-f="req">ที่เบิก (${reqN})</button><button data-f="hold">ยังไม่เบิก (${holdN})</button>${adjN ? `<button data-f="adj">แก้ยอด (${adjN})</button>` : ''}<button data-f="all">ทั้งหมด (${lines.length})</button></div>
       <select id="lsrc"><option value="">ทุกใบเบิก</option>${FORMS.map(f => `<option value="${f.key}">${f.short}</option>`).join('')}</select>
       <input type="search" id="lq" placeholder="ค้นหารหัส/ชื่อยา" class="grow">
     </div>
-    ${editable ? `<div class="row" style="padding:0 12px 12px;align-items:flex-end"><div class="grow" style="min-width:240px">${drugPicker('ap2','เพิ่มยาที่ไม่อยู่ในรอบ…')}</div><input type="number" id="aq" placeholder="จำนวน (หน่วยเบิก)" min="0" step="1" style="width:150px"><button class="btn" id="aadd">เพิ่ม</button></div>` : ''}
+    ${editable ? `<div class="row" style="padding:0 12px 12px;align-items:flex-end"><div class="grow" style="min-width:240px">${drugPicker('ap2','เพิ่มยาที่ไม่อยู่ในรอบ…')}</div><input type="number" id="aq" placeholder="จำนวน (หน่วยห้องยา)" min="0" step="any" style="width:170px"><button class="btn" id="aadd">เพิ่ม</button></div>` : ''}
     <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t">
-      <thead><tr><th>รหัส</th><th>รายการ</th><th class="n">Min</th><th class="n">Max</th><th class="n">ยกมา</th><th class="n">ฉุกเฉิน</th><th class="n">คืน</th><th class="n">ใช้</th><th class="n">คงเหลือ</th><th class="n">ระบบแนะนำ</th><th class="n">เบิกจริง</th><th>หน่วยเบิก</th><th class="n">หลังเติม</th><th>ใบเบิก</th>${r.cf !== undefined && r.status !== 'submitted' ? '<th class="n">ยอดยกไป</th>' : ''}</tr></thead>
+      <thead><tr><th>รหัส</th><th>รายการ</th>${P.map(p => `<th class="n wk">${p.label}</th>`).join('')}<th class="n wk cur">สัปดาห์นี้</th><th class="n">เฉลี่ย/สัปดาห์</th><th class="n mm">Min</th><th class="n mm">Max</th><th class="n mm">คงเหลือ</th><th class="n">ยกมา</th><th class="n">ฉุกเฉิน / คืน</th><th class="n">รวมต้องเบิก</th><th>หน่วยคลัง</th><th class="n">ระบบคำนวณ</th><th class="n">จำนวนเบิก<br><span style="font-weight:400">(หน่วยห้องยา)</span></th><th class="n">ยกไป</th><th>ใบเบิก</th><th>หมายเหตุ</th></tr></thead>
       <tbody id="lb"></tbody></table></div>
   </div>
   ${d.moves.length ? `<div class="card"><h3>ยอดฉุกเฉิน / ส่งคืนที่รวมในรอบนี้</h3><div class="tw"><table class="t"><thead><tr><th>วันที่</th><th>ประเภท</th><th>รหัส</th><th>รายการ</th><th class="n">จำนวน</th><th>หมายเหตุ</th><th>บันทึกโดย</th></tr></thead><tbody>
@@ -853,33 +944,37 @@ async function roundView(id){
   `, () => bindRound(editable)];
 }
 const formOf = g => (g.supplier === 'tam' ? 'tam' : 'main') + (g.buy ? 'buy' : '');
-const afterCell = (l, q) => { const a = l.rem + (Number(q) || 0) * l.g.pack; return fmt(a) + (l.fixed > 0 && q > 0 && a > l.fixed ? ' <span class="chip buy">เกิน Max</span>' : ''); };
 const formShort = k => (FORMS.find(f => f.key === k) || {}).short || '';
+function curQty(st, l){ const ed = st.edits[l.code]; return ed !== undefined ? (ed === null ? l.suggest : ed) : l.final; }
+function lineCf(st, l, q){ return st.r.status === 'submitted' ? lineCarry(l, q) : (l.cf ?? lineCarry(l, q)); }
 function bindRound(editable){
   const st = S.cache.round, r = st.r;
-  let f = 'refill';
-  const showCf = r.status !== 'submitted';
+  let f = 'req';
+  const cfCell = (l, q) => { const cf = lineCf(st, l, q); return cf === 0 ? '<span class="sub">0</span>' : cf > 0 ? `<span class="chip st-submitted">${fmt(cf)}</span>` : `<span class="chip st-approved">${fmt(cf)}</span>`; };
   const draw = () => {
     const q = $('#lq').value.trim().toUpperCase(), src = $('#lsrc').value;
     const list = st.lines.filter(l => {
-      const fin = st.edits[l.code] !== undefined ? (st.edits[l.code] === null ? l.suggest : st.edits[l.code]) : l.final;
-      if (f === 'refill' && !(fin > 0) && !l.f.stuck && st.edits[l.code] === undefined) return false;
-      if (f === 'short' && !l.short) return false;
-      if (f === 'adj' && !(l.adjust !== null && l.adjust !== l.suggest)) return false;
+      const v = curQty(st, l);
+      if (f === 'req' && !(v > 0) && st.edits[l.code] === undefined) return false;
+      if (f === 'hold' && !(v === 0 && lineTotal(l) > 0)) return false;
+      if (f === 'adj' && !(l.adjust !== null && l.adjust !== l.suggest) && st.edits[l.code] === undefined) return false;
       if (src && formOf(l.g) !== src) return false;
       return !q || l.code.includes(q) || l.g.name.toUpperCase().includes(q);
     });
     $('#lb').innerHTML = list.length ? list.map(l => {
-      const ed = st.edits[l.code];
-      const val = ed !== undefined ? (ed === null ? l.suggest : ed) : l.final;
-      return `<tr class="${l.short ? 'neg' : ''}"><td class="cd">${esc(l.code)}</td><td class="nm">${esc(l.g.name)}</td>
-      <td class="n">${l.min === null || l.min === undefined ? '' : fmt(l.min)}</td><td class="n">${fmt(l.fixed)}</td><td class="n">${fmt(l.bf)}</td><td class="n">${l.emerg ? fmt(l.emerg) : ''}</td><td class="n">${l.ret ? fmt(l.ret) : ''}</td>
-      <td class="n">${fmt(l.usage)}</td><td class="n">${fmt(l.rem)}${l.short ? ' <span class="chip short">ขาด</span>' : ''}${flagChips({...flags(l.fixed, l.min, l.rem, val, l.g.pack), over: false})}</td>
-      <td class="n">${fmt(l.suggest)}</td>
-      <td class="n">${editable ? `<input class="q ${ed !== undefined || (l.adjust !== null && l.adjust !== l.suggest) ? 'chg' : ''}" type="number" min="0" step="1" value="${val}" data-c="${esc(l.code)}">` : `<b>${fmt(l.final)}</b>${l.adjust !== null && l.adjust !== l.suggest ? ' <span class="chip buy" title="Substock แก้จาก ' + fmt(l.suggest) + '">แก้</span>' : ''}`}</td>
-      <td>${esc(l.g.unit || '')} <span class="sub">×${fmt(l.g.pack)}</span></td><td class="n" data-after="${esc(l.code)}">${afterCell(l, val)}</td><td>${srcChips(l.g)}</td>
-      ${showCf ? `<td class="n">${fmt(l.cf)}</td>` : ''}</tr>`;
-    }).join('') : `<tr><td colspan="15" class="empty">ไม่มีรายการ</td></tr>`;
+      const v = curQty(st, l), ed = st.edits[l.code] !== undefined || (l.adjust !== null && l.adjust !== l.suggest);
+      return `<tr><td class="cd">${esc(l.code)}</td><td class="nm">${esc(l.g.name)}</td>
+      ${l.hv.map(x => `<td class="n wk">${x ? fmt(x) : '<span class="sub">-</span>'}</td>`).join('')}<td class="n wk cur"><b>${fmt(l.usage)}</b></td>
+      <td class="n">${fmt(Math.round(l.avg * 10) / 10)}<div class="sub">≈ ${fmt(Math.round(l.avg / (l.g.pack || 1) * 100) / 100)}</div></td>
+      <td class="n mm">${l.smin ?? '<span class="sub">–</span>'}</td><td class="n mm">${l.smax ?? '<span class="sub">–</span>'}</td><td class="n mm">${l.sbal ?? '<span class="sub">–</span>'}</td>
+      <td class="n">${l.bf ? fmt(l.bf) : ''}</td><td class="n">${l.emerg ? '−' + fmt(l.emerg) : ''}${l.ret ? ' +' + fmt(l.ret) : ''}</td>
+      <td class="n">${fmt(lineTotal(l))}</td>
+      <td>${esc(l.g.unit || '')} <span class="sub">×${fmt(l.g.pack)}</span></td>
+      <td class="n sub">${fmt(l.suggest * (l.g.pack || 1))}</td>
+      <td class="n" style="white-space:nowrap">${editable ? `<input class="q ${ed ? 'chg' : ''}" type="number" min="0" step="${l.g.pack || 1}" value="${v * (l.g.pack || 1)}" data-c="${esc(l.code)}" style="width:90px">` : `<b>${fmt(v * (l.g.pack || 1))}</b>`} <span class="sub">${esc(uomOf(l.g))}</span><div class="sub" style="font-size:12px" data-eq="${esc(l.code)}">= ${fmt(v)} × ${esc(l.g.unit || '')}</div></td>
+      <td class="n" data-cf="${esc(l.code)}">${cfCell(l, v)}</td><td>${srcChips(l.g)}</td>
+      <td class="note-c" data-note="${esc(l.code)}">${esc(lineNote(l, v))}</td></tr>`;
+    }).join('') : `<tr><td colspan="${17 + st.P.length}" class="empty">ไม่มีรายการ</td></tr>`;
   };
   $$('#lf button').forEach(b => b.onclick = () => { f = b.dataset.f; $$('#lf button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
   $('#lq').oninput = draw; $('#lsrc').onchange = draw; draw();
@@ -887,93 +982,238 @@ function bindRound(editable){
     const dirty = () => { const n = Object.keys(st.edits).length + st.adds.length; $('#sv').disabled = !n; $('#sv').textContent = n ? `บันทึกการแก้ไข (${n})` : 'บันทึกการแก้ไข'; };
     $('#lb').addEventListener('input', e => {
       const i = e.target.closest('input.q'); if (!i) return;
-      const l = st.lines.find(x => x.code === i.dataset.c), v = i.value === '' ? null : Math.max(0, Math.round(Number(i.value)));
+      const l = st.lines.find(x => x.code === i.dataset.c), pk = l.g.pack || 1, v = i.value === '' ? null : Math.max(0, Math.round(Number(i.value) / pk));
       const orig = l.adjust ?? l.suggest;
       if (v === orig || (v === null && l.adjust === null)) delete st.edits[l.code]; else st.edits[l.code] = v === l.suggest ? null : v;
       i.classList.add('chg'); dirty();
-      const ac = $(`td[data-after="${CSS.escape(l.code)}"]`); if (ac) ac.innerHTML = afterCell(l, v === null ? l.suggest : v);
+      const q = v === null ? l.suggest : v;
+      const cc = $(`td[data-cf="${CSS.escape(l.code)}"]`); if (cc) cc.innerHTML = cfCell(l, q);
+      const nc = $(`td[data-note="${CSS.escape(l.code)}"]`); if (nc) nc.textContent = lineNote(l, q);
+      const eq = $(`div[data-eq="${CSS.escape(l.code)}"]`); if (eq) eq.textContent = `= ${fmt(q)} × ${l.g.unit || ''}`;
+    });
+    $('#lb').addEventListener('change', e => {
+      const i = e.target.closest('input.q'); if (!i || i.value === '') return;
+      const l = st.lines.find(x => x.code === i.dataset.c), pk = l.g.pack || 1, u = Number(i.value), q = Math.max(0, Math.round(u / pk));
+      if (Math.abs(q * pk - u) > 1e-9){ i.value = q * pk; toast(`ปรับเป็น ${fmt(q * pk)} ${uomOf(l.g)} ให้เต็ม ${fmt(q)} ${l.g.unit || 'หน่วยคลัง'}`); }
     });
     const pk = bindPicker('ap2');
     $('#aadd').onclick = () => {
       if (!pk.code) return toast('เลือกยาจากรายการก่อน', true);
-      const q = Math.round(Number($('#aq').value)); if (!(q > 0)) return toast('ใส่จำนวนหน่วยเบิก', true);
+      const pkk = drug(pk.code).pack || 1, q = Math.round(Number($('#aq').value) / pkk); if (!(q > 0)) return toast(`ใส่จำนวนอย่างน้อย ${fmt(pkk)} ${uomOf(drug(pk.code))} (1 หน่วยคลัง)`, true);
       const ex = st.lines.find(l => l.code === pk.code);
-      if (ex){ st.edits[ex.code] = q; } else { st.adds.push({code: pk.code, qty: q}); const g = drug(pk.code); st.lines.push({code: pk.code, g, fixed:0, min:null, bf:0, emerg:0, ret:0, usage:0, K:0, rem:0, short:false, suggest:0, adjust:q, final:q, cf:null, f: flags(0, null, 0, q, g.pack)}); st.lines.sort((a,b) => a.code.localeCompare(b.code)); }
+      if (ex){ st.edits[ex.code] = q; } else { st.adds.push({code: pk.code, qty: q}); const g = drug(pk.code); st.lines.push({code: pk.code, g, bf:0, emerg:0, ret:0, usage:0, suggest:0, adjust:q, final:q, cf:null, hv: st.P.map(() => 0), avg: 0}); st.lines.sort((a,b) => a.code.localeCompare(b.code)); }
       pk.clear(); $('#aq').value = ''; dirty(); draw(); toast('เพิ่มแล้ว อย่าลืมกดบันทึก');
     };
     const save = async () => {
       const changes = {}; for (const [c, v] of Object.entries(st.edits)) changes[c] = v;
-      if (!Object.keys(changes).length && !st.adds.length) return true;
-      await api('saveAdjust', {id: r.id, changes, add: st.adds});
-      return true;
+      if (Object.keys(changes).length || st.adds.length) await api('saveAdjust', {id: r.id, changes, add: st.adds});
     };
-    $('#sv').onclick = async () => { try { await save(); toast('บันทึกแล้ว'); render(); } catch (e){ toast(errText(e.message), true); } };
+    $('#sv').onclick = async () => { try { await save(); toast('บันทึกแล้ว'); window.onbeforeunload = null; render(); } catch (e){ toast(errText(e.message), true); } };
     $('#ap').onclick = async () => {
-      const n = st.lines.filter(l => { const ed = st.edits[l.code]; const v = ed !== undefined ? (ed === null ? l.suggest : ed) : l.final; return v > 0; }).length;
-      if (!confirm(`อนุมัติรอบเบิก #${r.id} จำนวน ${n} รายการ?\nระบบจะบันทึกยอดยกไปของห้องยาทันที และแก้ยอดไม่ได้อีก`)) return;
-      try { await save(); await api('approve', {id: r.id}); toast('อนุมัติแล้ว'); render(); } catch (e){ toast(errText(e.message), true); }
+      const n = st.lines.filter(l => curQty(st, l) > 0).length;
+      if (!confirm(`ยืนยันและสร้างใบเบิก รอบ #${r.id} จำนวน ${n} รายการ?\nระบบจะบันทึกยอดยกไปของห้องทันที และแก้ยอดไม่ได้อีก`)) return;
+      try { await save(); await api('approve', {id: r.id}); toast('สร้างใบเบิกแล้ว'); window.onbeforeunload = null; await render(); setTimeout(() => window.printModal && printModal(), 300); } catch (e){ toast(errText(e.message), true); }
     };
     window.onbeforeunload = () => (Object.keys(st.edits).length || st.adds.length) ? 'มีการแก้ไขที่ยังไม่บันทึก' : undefined;
   } else window.onbeforeunload = null;
-  const cx = $('#cx'); if (cx) cx.onclick = async () => { if (!confirm('ยกเลิกรอบเบิกนี้? ยอดฉุกเฉิน/คืนที่รวมไว้จะกลับไปรอรอบถัดไป')) return; try { await api('cancelRound', {id: r.id}); toast('ยกเลิกแล้ว'); go(`#/room/${encodeURIComponent(r.room)}/rounds`); } catch (e){ toast(errText(e.message), true); } };
+  const cx = $('#cx'); if (cx) cx.onclick = async () => { if (!confirm('ยกเลิกรอบเบิกนี้? ยอดฉุกเฉิน/คืนที่รวมไว้จะกลับไปรอรอบถัดไป และยอดใช้สัปดาห์นี้จะถูกลบ')) return; try { await api('cancelRound', {id: r.id}); toast('ยกเลิกแล้ว'); go(`#/room/${encodeURIComponent(r.room)}/rounds`); } catch (e){ toast(errText(e.message), true); } };
   const rc = $('#rc'); if (rc) rc.onclick = async () => { if (!confirm('ยืนยันว่าได้รับยาครบตามใบเบิกแล้ว?')) return; try { await api('receive', {id: r.id}); toast('บันทึกรับยาแล้ว'); render(); } catch (e){ toast(errText(e.message), true); } };
 }
 function exportRound(){
-  const {r, lines} = S.cache.round;
-  exportXlsx(`รอบเบิก_${r.room}_${r.id}.xlsx`, [['รหัส','รายการ','หน่วยเบิก','หน่วยจ่าย/หน่วยเบิก','Min','Max','ยกมา','ฉุกเฉิน','คืน','ใช้','คงเหลือ','ระบบแนะนำ','เบิกจริง','ใบเบิก','ยอดยกไป'],
-    ...lines.map(l => [l.code, l.g.name, l.g.unit, l.g.pack, l.min, l.fixed, l.bf, l.emerg, l.ret, l.usage, l.rem, l.suggest, l.final, formShort(formOf(l.g)), l.cf])]);
+  const st = S.cache.round, {r, lines, P} = st;
+  exportXlsx(`รอบเบิก_${r.room}_${r.id}.xlsx`, [['รหัส','รายการ', ...P.map(p => p.label), 'สัปดาห์นี้', 'เฉลี่ย/สัปดาห์', 'ยกมา', 'เบิกฉุกเฉิน', 'ส่งคืน', 'รวมต้องเบิก', 'Min', 'Max', 'คงเหลือ', 'หน่วยคลัง', 'หน่วยจ่าย/หน่วยคลัง', 'ระบบคำนวณ (หน่วยห้องยา)', 'จำนวนเบิก (หน่วยห้องยา)', 'หน่วยห้องยา', 'เท่ากับ (หน่วยคลัง)', 'ยกไป', 'ใบเบิก', 'หมายเหตุ'],
+    ...lines.map(l => { const q = curQty(st, l); return [l.code, l.g.name, ...l.hv, l.usage, Math.round(l.avg * 100) / 100, l.bf, l.emerg, l.ret, lineTotal(l), l.smin ?? '', l.smax ?? '', l.sbal ?? '', l.g.unit, l.g.pack, l.suggest * (l.g.pack || 1), q * (l.g.pack || 1), uomOf(l.g), q, lineCf(st, l, q), formShort(formOf(l.g)), lineNote(l, q)]; })]);
 }
 function printModal(){
-  const {r, lines} = S.cache.round;
-  const st = S.cache.round;
-  const items = lines.map(l => { const ed = st.edits[l.code]; return {...l, q: ed !== undefined ? (ed === null ? l.suggest : ed) : l.final}; }).filter(l => l.q > 0);
+  const st = S.cache.round, r = st.r;
+  const all = st.lines.map(l => ({...l, q: curQty(st, l)}));
+  const items = all.filter(l => l.q > 0), hold = all.filter(l => l.q === 0 && lineTotal(l) > 0);
   const by = k => items.filter(l => formOf(l.g) === k);
   const m = modal(`<h2>พิมพ์ใบเบิก — รอบ #${r.id}</h2>
     ${r.status === 'submitted' ? '<div class="note warn" style="margin-bottom:10px">รอบนี้ยังไม่อนุมัติ ใบเบิกจะมีคำว่า "ฉบับร่าง"</div>' : ''}
     ${FORMS.map(f => `<label class="row" style="padding:6px 0"><input type="checkbox" value="${f.key}" ${by(f.key).length ? 'checked' : 'disabled'}> ใบ${f.short} <span class="sub">(${by(f.key).length} รายการ)</span></label>`).join('')}
+    <label class="row" style="padding:6px 0"><input type="checkbox" value="hold" ${hold.length ? '' : 'disabled'}> รายการยังไม่เบิก (ยกยอดไปรอบหน้า) <span class="sub">(${hold.length} รายการ)</span></label>
     <div class="row end" style="margin-top:12px"><button class="btn" id="pc">ยกเลิก</button><button class="btn pri" id="pp">พิมพ์</button></div>`);
   $('#pc', m).onclick = () => m.close();
   $('#pp', m).onclick = () => {
     const keys = $$('input:checked', m).map(i => i.value);
     if (!keys.length) return toast('เลือกอย่างน้อย 1 ใบ', true);
     const draft = r.status === 'submitted' ? ' (ฉบับร่าง)' : '';
-    $('#print').innerHTML = keys.map(k => { const f = FORMS.find(x => x.key === k), list = by(k); return `<section class="pf">
-      <h1>${esc(f.title)}${draft}</h1>
-      <div class="hd"><div>เบิกจากหน่วยงาน: <b>${esc(f.from)}</b></div><div>เลขที่ใบเบิก: <b>FS${r.id}-${k.toUpperCase()}</b></div>
-      <div>หน่วยงานที่ขอเบิก: <b>จ่ายยาผู้ป่วย ${esc(roomName(r.room))}</b> ${HOSPITAL}</div><div>วันที่: <b>${thDate(r.req_date)}</b> · ยอดจ่าย ${thDate(r.period_start)}–${thDate(r.period_end)}</div></div>
-      <table><thead><tr><th style="width:36px">No</th><th style="width:90px">รหัสสินค้า</th><th>รายละเอียด</th><th style="width:90px">หน่วยนับ</th><th style="width:60px">จำนวน</th><th style="width:60px">จ่ายจริง</th><th style="width:90px">หมายเหตุ</th></tr></thead>
-      <tbody>${list.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.g.name)}</td><td>${esc(l.g.unit || '')}</td><td class="n"><b>${fmt(l.q)}</b></td><td></td><td>${l.short ? 'ใช้เกิน' : ''}</td></tr>`).join('')}</tbody></table>
-      <div class="sig"><div>ผู้เบิก<br>${esc(who(r.created_by))}</div><div>หัวหน้าแผนก</div><div>ผู้จ่ายของ</div><div>ผู้รับของ</div><div>ผู้มีอำนาจอนุมัติ<br>${r.approved_by ? esc(who(r.approved_by)) : ''}</div></div>
-      <div class="ft"><span>ระบบเบิกยาห้องยา · รอบ #${r.id} · ${list.length} รายการ</span><span>พิมพ์ ${thDateTime(new Date())}</span></div>
-    </section>`; }).join('');
+    const head = (title, from, no) => `<img src="logo.png" class="plogo" alt=""><h1>${esc(title)}${draft}</h1>
+      <div class="hd"><div>เบิกจากหน่วยงาน: <b>${esc(from)}</b></div><div>เลขที่: <b>${no}</b></div>
+      <div>หน่วยงานที่ขอเบิก: <b>${esc(roomName(r.room))}</b> ${HOSPITAL}</div><div>วันที่: <b>${thDate(r.req_date)}</b> · ยอดจ่าย ${thDate(r.period_start)}–${thDate(r.period_end)}</div></div>`;
+    const sig = `<div class="sig"><div>ผู้เบิก<br>${esc(who(r.created_by))}</div><div>หัวหน้าแผนก</div><div>ผู้จ่ายของ</div><div>ผู้รับของ</div><div>ผู้อนุมัติ<br>${r.approved_by ? esc(who(r.approved_by)) : ''}</div></div>`;
+    $('#print').innerHTML = keys.map(k => {
+      if (k === 'hold') return `<section class="pf">${head('รายการยังไม่เบิก (ยกยอดไปรอบหน้า)', 'ข้อมูลประกอบใบเบิก', `FS${r.id}-HOLD`)}
+        <table><thead><tr><th style="width:36px">No</th><th style="width:90px">รหัสสินค้า</th><th>รายละเอียด</th><th style="width:70px">ยอดยกไป</th><th style="width:90px">หน่วยนับ</th><th>หมายเหตุ</th></tr></thead>
+        <tbody>${hold.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.g.name)}</td><td class="n">${fmt(lineTotal(l))}</td><td>${esc(uomOf(l.g))}</td><td class="nt">${esc(lineNote(l, 0))}</td></tr>`).join('')}</tbody></table>
+        <div class="ft"><span>ระบบเบิกยาห้องยา · รอบ #${r.id} · ${hold.length} รายการ</span><span>พิมพ์ ${thDateTime(new Date())}</span></div></section>`;
+      const f = FORMS.find(x => x.key === k), list = by(k);
+      return `<section class="pf">${head(f.title, f.from, `FS${r.id}-${k.toUpperCase()}`)}
+      <table><thead><tr><th style="width:36px">No</th><th style="width:90px">รหัสสินค้า</th><th>รายละเอียด</th><th style="width:60px">จำนวน</th><th style="width:70px">หน่วยนับ</th><th style="width:95px">เท่ากับ</th><th style="width:55px">จ่ายจริง</th><th style="width:30%">หมายเหตุ</th></tr></thead>
+      <tbody>${list.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.g.name)}</td><td class="n"><b>${fmt(l.q * (l.g.pack || 1))}</b></td><td>${esc(uomOf(l.g))}</td><td>${fmt(l.q)} × ${esc(l.g.unit || '')}</td><td></td><td class="nt">${esc(lineNote(l, l.q))}</td></tr>`).join('')}</tbody></table>
+      ${sig}<div class="ft"><span>ระบบเบิกยาห้องยา · รอบ #${r.id} · ${list.length} รายการ</span><span>พิมพ์ ${thDateTime(new Date())}</span></div></section>`;
+    }).join('');
     m.close(); setTimeout(() => window.print(), 50);
   };
+}
+
+
+// ---------- ส่งไปคีย์ Mid app (CHG-MIDDLEWARE) ----------
+function midPayload(){
+  const st = S.cache.round, r = st.r;
+  const items = st.lines.map(l => ({l, q: curQty(st, l)})).filter(x => x.q > 0)
+    .map(({l, q}) => ({c: l.code, u: uomOf(l.g), q: q * (l.g.pack || 1), n: lineNote(l, q).slice(0, 250)}));
+  return {v: 1, app: 'ch9-drugreq', room: r.room, desc: `${roomName(r.room)} ยอดจ่าย ${thDate(r.period_start)}-${thDate(r.period_end)} (รอบเบิก #${r.id})`, items};
+}
+async function copyMid(){
+  const st = S.cache.round;
+  if (st.r.status === 'submitted' && !confirm('รอบนี้ยังไม่ได้ยืนยัน ตัวเลขอาจเปลี่ยน ต้องการคัดลอกไปก่อนหรือไม่?')) return;
+  if (Object.keys(st.edits).length || st.adds.length) return toast('มีการแก้ไขที่ยังไม่บันทึก กดบันทึกก่อน', true);
+  const d = midPayload(), txt = JSON.stringify(d);
+  let ok = false;
+  try { await navigator.clipboard.writeText(txt); ok = true; } catch (e){}
+  const m = modal(`<h2>คัดลอกไปคีย์ Mid app</h2>
+    <div class="note ${ok ? '' : 'warn'}" style="margin-bottom:10px">${ok ? `คัดลอกแล้ว ${d.items.length} รายการ` : 'คัดลอกอัตโนมัติไม่ได้ — กด Ctrl+A แล้ว Ctrl+C ในกล่องด้านล่าง'}</div>
+    <ol class="stepl">
+      <li>เปิด Mid app → Medical Requisition Issue → <b>+ Add Requisition</b></li>
+      <li>Request From เลือก <b>คลังห้องจ่ายยา โรงพยาบาลจุฬารัตน์ 9</b> รอตารางยาขึ้น</li>
+      <li>กดบุ๊กมาร์ก <b>📋 เติมใบเบิก</b> แล้ววางข้อมูล (Ctrl+V) กด OK</li>
+      <li>ตรวจรายการ แล้วกด <b>Submit</b> เอง</li>
+    </ol>
+    <textarea id="mtx" style="width:100%;height:90px;margin-top:10px;font-size:11px" readonly>${esc(txt)}</textarea>
+    <div class="row end" style="margin-top:10px"><a class="btn" href="#/mid">ยังไม่ได้ติดตั้งบุ๊กมาร์ก?</a><button class="btn pri" id="mok">ปิด</button></div>`);
+  $('#mok', m).onclick = () => m.close();
+  $('a', m).onclick = () => m.close();
+  const ta = $('#mtx', m); ta.onfocus = () => ta.select();
+}
+// โค้ดของบุ๊กมาร์ก "เติมใบเบิก" — ทำงานในหน้า Add Requisition ของ Mid app
+const MID_BOOKMARK = `(function(){try{
+if(!window.jQuery||!jQuery.fn.DataTable||!document.getElementById('to_id')){alert('เปิดหน้า Add Requisition ใน Mid app ก่อน');return}
+var $=jQuery,t=$('table').DataTable();
+if(!t.rows().count()){alert('เลือก Request From เป็น คลังห้องจ่ายยา โรงพยาบาลจุฬารัตน์ 9 แล้วรอตารางยาขึ้นก่อน');return}
+var s=prompt('วางข้อมูลจากระบบเบิกยาห้องยา (Ctrl+V) แล้วกด OK');if(!s)return;
+var d;try{d=JSON.parse(s)}catch(e){alert('ข้อมูลไม่ถูกต้อง ลองกดคัดลอกจากระบบเบิกยาใหม่');return}
+if(!d||d.app!=='ch9-drugreq'||!d.items){alert('ข้อมูลไม่ใช่ของระบบเบิกยาห้องยา');return}
+t.search('').page.len(-1).draw();
+var map={};t.rows().nodes().toArray().forEach(function(tr){var td=tr.querySelectorAll('td');map[td[2].innerText.trim()]=tr;var cb=tr.querySelector('input[type=checkbox]');if(cb&&cb.checked)cb.click()});
+var ok=0,miss=[],badU=[];
+d.items.forEach(function(it){var tr=map[it.c];if(!tr){miss.push(it.c);return}
+var sel=tr.querySelector('select'),o=null;for(var i=0;i<sel.options.length;i++){if(sel.options[i].text.trim()===it.u){o=sel.options[i];break}}
+if(!o&&!it.u)o=sel.options[0];
+if(!o){badU.push(it.c+' ('+it.u+')');return}
+var cb=tr.querySelector('input[type=checkbox]');if(!cb.checked)cb.click();
+$(sel).val(o.value).trigger('change');
+var q=tr.querySelector('input[name="quantity[]"]');q.value=it.q;['input','change','keyup'].forEach(function(e){q.dispatchEvent(new Event(e,{bubbles:true}))});
+var c=tr.querySelector('textarea');if(c){c.value=it.n||'';c.dispatchEvent(new Event('input',{bubbles:true}))}ok++});
+var ds=document.getElementById('description');if(ds&&d.desc){ds.value=d.desc;ds.dispatchEvent(new Event('input',{bubbles:true}))}
+alert('กรอกแล้ว '+ok+' จาก '+d.items.length+' รายการ'+(miss.length?'\\n\\nไม่พบใน Mid app '+miss.length+' รายการ (ต้องคีย์เอง/แจ้งเพิ่มรายการ):\\n'+miss.join(', '):'')+(badU.length?'\\n\\nหน่วยไม่ตรง ไม่ได้กรอก '+badU.length+' รายการ:\\n'+badU.join(', '):'')+'\\n\\nตรวจสอบแล้วกด Submit เอง')
+}catch(e){alert('เกิดข้อผิดพลาด: '+e.message)}})();`;
+function midView(){
+  if (!can('pharm')) return ['<div class="card">เฉพาะเจ้าหน้าที่ Substock และผู้ดูแลระบบ</div>'];
+  const href = 'javascript:' + encodeURIComponent(MID_BOOKMARK.replace(/\n/g, ''));
+  return [`
+  <h2 style="margin:0 0 10px;font-size:21px">วิธีคีย์ใบเบิกลง Mid app อัตโนมัติ</h2>
+  <div class="card">
+    <h3>ติดตั้งบุ๊กมาร์ก "เติมใบเบิก" (ทำครั้งเดียวต่อเครื่อง)</h3>
+    <ol class="stepl">
+      <li>ใน Chrome กด <b>Ctrl + Shift + B</b> ให้แถบบุ๊กมาร์กแสดงใต้ช่องที่อยู่เว็บ</li>
+      <li><b>ลาก</b>ปุ่มนี้ไปวางบนแถบบุ๊กมาร์ก (กดค้างแล้วลาก อย่ากดคลิก) &nbsp; <a class="bm" id="bml" href="${href}" onclick="event.preventDefault();toast('ลากปุ่มนี้ไปวางบนแถบบุ๊กมาร์ก อย่ากดคลิก',true)">📋 เติมใบเบิก</a></li>
+      <li>จะเห็นปุ่ม <b>📋 เติมใบเบิก</b> บนแถบบุ๊กมาร์ก เป็นอันเสร็จ</li>
+    </ol>
+    <details style="margin-top:12px"><summary style="cursor:pointer">ลากไม่ได้? ติดตั้งแบบคัดลอกโค้ด</summary>
+      <ol class="stepl" style="margin-top:8px">
+        <li>กดปุ่ม <button class="btn sm" id="bmc">คัดลอกโค้ดบุ๊กมาร์ก</button></li>
+        <li>คลิกขวาที่แถบบุ๊กมาร์ก → <b>เพิ่มหน้า… (Add page…)</b></li>
+        <li>ช่องชื่อใส่ <b>📋 เติมใบเบิก</b> · ช่อง URL กด Ctrl+V วางโค้ด → บันทึก</li>
+      </ol>
+    </details>
+  </div>
+  <div class="card">
+    <h3>ใช้งานทุกสัปดาห์ (ทำทีละห้อง)</h3>
+    <ol class="stepl">
+      <li>ในระบบนี้ เปิดรอบเบิกของห้องที่ยืนยันแล้ว กด <b>📋 คัดลอกไปคีย์ Mid app</b></li>
+      <li>เปิด Mid app (http://10.103.254.101) → <b>Medical Requisition Issue</b> → <b>+ Add Requisition</b></li>
+      <li>Request From เลือก <b>คลังห้องจ่ายยา โรงพยาบาลจุฬารัตน์ 9</b> แล้วรอตารางยาขึ้น</li>
+      <li>กดบุ๊กมาร์ก <b>📋 เติมใบเบิก</b> → กด <b>Ctrl+V</b> วางข้อมูล → <b>OK</b></li>
+      <li>ระบบติ๊กยา เลือกหน่วยห้องยา ใส่จำนวน หมายเหตุ และ Description ให้ แล้วสรุปว่ากรอกได้กี่รายการ / รหัสไหนไม่พบ</li>
+      <li>ตรวจความถูกต้อง แล้วกด <b>Submit</b> เอง · ทำซ้ำกับห้องถัดไป</li>
+    </ol>
+    <div class="note warn" style="margin-top:12px">บุ๊กมาร์กแค่กรอกข้อมูล <b>ไม่กด Submit ให้</b> · รหัสที่ไม่มีใน Mid app หรือหน่วยไม่ตรง จะไม่ถูกกรอก ต้องคีย์เอง · ถ้า Mid app เปลี่ยนหน้าตาแล้วบุ๊กมาร์กใช้ไม่ได้ แจ้งผู้ดูแลระบบ</div>
+  </div>`, () => {
+    $('#bmc').onclick = async () => { try { await navigator.clipboard.writeText(href); toast('คัดลอกโค้ดแล้ว'); } catch (e){ prompt('คัดลอกโค้ดนี้', href); } };
+  }];
+}
+
+// ---------- Min / Max / คงเหลือ ----------
+function stockTab(room){ return `<div id="stk"><div class="loading">กำลังโหลด…</div></div>`; }
+async function bindStock(room){
+  const el = $('#stk');
+  try {
+    const r = await api('stockList', {room});
+    const rows = r.rows.map(x => ({...x, g: drug(x.code)})).sort((a,b) => a.code.localeCompare(b.code));
+    el.innerHTML = `<div class="card"><div class="row"><div class="grow"><h3 style="margin:0">Min / Max / คงเหลือ</h3>
+      <div class="sub">หน่วยห้องยา · ใช้แสดงประกอบการพิจารณาในหน้าตรวจรอบเบิก (ยังไม่ใช้คำนวณยอดเบิก) · ${rows.length} รายการ</div></div>
+      ${can('admin') ? `<button class="btn" id="stimp">นำเข้าจาก Excel</button>${rows.length ? '<button class="btn bad" id="stclr">ล้างทั้งหมด</button>' : ''}` : ''}</div></div>
+      <div class="card" style="padding:0"><div class="row" style="padding:12px"><input type="search" id="sts" placeholder="ค้นหารหัส/ชื่อยา" class="grow"></div>
+      <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t"><thead><tr><th>รหัส</th><th>รายการ</th><th class="n">Min</th><th class="n">Max</th><th class="n">คงเหลือ</th><th>หน่วยห้องยา</th><th class="hide-m">อัปเดต</th></tr></thead><tbody id="stb"></tbody></table></div></div>`;
+    const draw = () => { const q = $('#sts').value.trim().toUpperCase(); const l = rows.filter(x => !q || x.code.includes(q) || x.g.name.toUpperCase().includes(q));
+      $('#stb').innerHTML = l.length ? l.slice(0, 2000).map(x => `<tr><td class="cd">${esc(x.code)}</td><td class="nm">${esc(x.g.name)}</td><td class="n">${x.min ?? '–'}</td><td class="n">${x.max ?? '–'}</td><td class="n">${x.bal ?? '–'}</td><td>${esc(uomOf(x.g))}</td><td class="hide-m sub">${thDateTime(x.updated_at)}</td></tr>`).join('') : '<tr><td colspan="7" class="empty">ยังไม่มีข้อมูล</td></tr>'; };
+    $('#sts').oninput = draw; draw();
+    const imp = $('#stimp'); if (imp) imp.onclick = () => importWizard({
+      title: `นำเข้า Min / Max / คงเหลือ — ${roomName(room)}`,
+      fields: {code: /รหัส|code/i, min: [/^min/i, /ต่ำสุด/], max: [/^max/i, /สูงสุด/], bal: [/คงเหลือ|balance|on ?hand|นับ/i]},
+      labels: {code: 'รหัสยา', min: 'Min', max: 'Max', bal: 'คงเหลือ'},
+      required: ['code'],
+      note: 'ใส่เป็นหน่วยห้องยา (เม็ด ขวด หลอด…) · คอลัมน์ไหนไม่มีให้เว้นไว้',
+      extra: `<label class="row" style="margin-top:10px;font-size:14px"><input type="checkbox" id="wr"> ล้างข้อมูลเดิมของห้องนี้ก่อน</label>`,
+      onRows: async (rs, m) => {
+        const res = await api('importStock', {room, replace: $('#wr', m).checked, rows: rs.map(x => ({code: x.code, min: x.min === undefined || x.min === '' ? null : toNum(x.min), max: x.max === undefined || x.max === '' ? null : toNum(x.max), bal: x.bal === undefined || x.bal === '' ? null : toNum(x.bal)}))});
+        m.close(); toast(`นำเข้า Min/Max ${res.minmax} · คงเหลือ ${res.bal} รายการ`);
+        if (res.unknown.length) alert(`ไม่พบรหัสยาในระบบ ${res.unknown.length} รายการ (ข้าม):\n` + res.unknown.slice(0, 60).join(', '));
+        bindStock(room);
+      }
+    });
+    const cl = $('#stclr'); if (cl) cl.onclick = async () => { if (!confirm('ล้าง Min/Max/คงเหลือ ของห้องนี้ทั้งหมด?')) return; await api('clearStock', {room}); bindStock(room); };
+  } catch (e){ el.innerHTML = `<div class="card err">${esc(errText(e.message))}</div>`; }
 }
 
 // ---------- admin ----------
 async function adminView(tab){
   if (!can('admin')) return ['<div class="card">เฉพาะผู้ดูแลระบบ</div>'];
-  const tabs = [['drugs','รายการยา'],['roles','สิทธิ์ผู้ใช้'],['rooms','ห้องยา']];
+  const tabs = [['roles','ผู้ใช้งาน'],['drugs','รายการยา'],['rooms','ห้องยา']];
   const head = `<h2 style="margin:0 0 10px;font-size:21px">ตั้งค่าระบบ</h2><div class="tabs">${tabs.map(([k,t]) => `<a href="#/admin/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</div>`;
   if (tab === 'roles'){
     const s = await api('staffList');
-    return [head + `<div class="card"><h3>สิทธิ์ในระบบเบิกยาห้องยา</h3><div class="sub" style="margin-bottom:10px">บัญชีพนักงานใช้ร่วมกับระบบเบิกพัสดุ (เพิ่ม/ลบพนักงานที่ระบบเบิกพัสดุ) แต่สิทธิ์ตั้งแยกได้ที่นี่<br>
-      <b>เจ้าหน้าที่</b>: สร้างรอบเบิก บันทึกฉุกเฉิน/คืน ยืนยันรับยา · <b>เจ้าหน้าที่ Substock</b>: + แก้ยอดและอนุมัติ · <b>ผู้ดูแลระบบ</b>: + ตั้งค่า Fixed รายการยา และสิทธิ์</div>
-      <input type="search" id="sq" placeholder="ค้นหา" style="width:100%;margin-bottom:10px">
-      <div class="tw"><table class="t"><thead><tr><th>รหัสพนักงาน</th><th>ชื่อ</th><th>สิทธิ์</th></tr></thead><tbody id="sb">
-      ${s.staff.map(x => `<tr data-s="${esc((x.id + ' ' + x.first + ' ' + x.last).toUpperCase())}"><td>${esc(x.id)}</td><td>${esc(x.first)} ${esc(x.last)}</td><td><select data-id="${esc(x.id)}">${Object.entries(ROLE_TH).map(([k,v]) => `<option value="${k}" ${x.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td></tr>`).join('')}
-      </tbody></table></div></div>`, () => {
-        $('#sq').oninput = () => { const q = $('#sq').value.trim().toUpperCase(); $$('#sb tr').forEach(tr => tr.classList.toggle('hidden', !!q && !tr.dataset.s.includes(q))); };
-        $('#sb').onchange = async e => { const s = e.target; try { await api('setRole', {emp_id: s.dataset.id, role: s.value}); toast('บันทึกสิทธิ์แล้ว'); if (s.dataset.id === S.user.id){ S.user = null; render(); } } catch (er){ toast(errText(er.message), true); render(); } };
+    const users = s.staff.filter(x => x.role !== 'none'), others = s.staff.filter(x => x.role === 'none');
+    const opt = (sel) => Object.entries(ROLE_TH).map(([k,v]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${v}</option>`).join('');
+    return [head + `<div class="card"><h3>ผู้ใช้งานระบบ (${users.length} คน)</h3>
+      <div class="sub" style="margin-bottom:10px">เข้าระบบด้วยรหัสพนักงานและรหัสผ่านเดียวกับระบบเบิกพัสดุห้องยา · คนที่ไม่อยู่ในรายชื่อนี้เข้าระบบไม่ได้<br>
+      <b>เจ้าหน้าที่</b>: ดูรอบเบิก บันทึกฉุกเฉิน/คืน ยืนยันรับยา · <b>เจ้าหน้าที่ Substock</b>: + อัปโหลดไฟล์ Centrix สร้างรอบเบิก แก้ยอด สร้างใบเบิก คีย์ Mid app · <b>ผู้ดูแลระบบ</b>: + ตั้งค่าทั้งหมดและเพิ่ม/ลบผู้ใช้</div>
+      <div class="tw"><table class="t"><thead><tr><th>รหัสพนักงาน</th><th>ชื่อ</th><th>สิทธิ์</th><th></th></tr></thead><tbody id="ub">
+      ${users.map(x => `<tr><td class="cd">${esc(x.id)}</td><td>${esc(x.first)} ${esc(x.last)}</td><td><select data-id="${esc(x.id)}">${opt(x.role)}</select></td><td><button class="btn sm bad" data-rm="${esc(x.id)}" data-n="${esc(x.first + ' ' + x.last)}">ลบออก</button></td></tr>`).join('')}
+      </tbody></table></div></div>
+      <div class="card"><h3>เพิ่มผู้ใช้</h3>
+      <div class="sub" style="margin-bottom:8px">ค้นหาจากรายชื่อพนักงานในระบบเบิกพัสดุ (ถ้าไม่พบ ต้องเพิ่มพนักงานที่ระบบเบิกพัสดุก่อน) · รหัสผ่านเริ่มต้น 12345678 ถ้ายังไม่เคยเปลี่ยน</div>
+      <div class="row"><input type="search" id="aq2" placeholder="พิมพ์ชื่อหรือรหัสพนักงาน" class="grow"><select id="ar">${opt('pharm')}</select></div>
+      <div id="al" style="margin-top:8px"></div></div>`, () => {
+        $('#ub').onchange = async e => { const t = e.target; try { await api('setRole', {emp_id: t.dataset.id, role: t.value}); toast('บันทึกสิทธิ์แล้ว'); if (t.dataset.id === S.user.id){ S.user = null; render(); } } catch (er){ toast(errText(er.message), true); render(); } };
+        $('#ub').onclick = async e => { const b = e.target.closest('[data-rm]'); if (!b) return; if (!confirm(`ลบ ${b.dataset.n} ออกจากระบบเบิกยา? (เข้าระบบนี้ไม่ได้อีก)`)) return; try { await api('setRole', {emp_id: b.dataset.rm, role: 'none'}); toast('ลบแล้ว'); render(); } catch (er){ toast(errText(er.message), true); } };
+        $('#aq2').oninput = () => {
+          const q = $('#aq2').value.trim().toUpperCase();
+          const l = q.length < 2 ? [] : others.filter(x => (x.id + ' ' + x.first + ' ' + x.last).toUpperCase().includes(q)).slice(0, 15);
+          $('#al').innerHTML = q.length < 2 ? '' : l.length ? l.map(x => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="cd" style="width:90px">${esc(x.id)}</span><span class="grow">${esc(x.first)} ${esc(x.last)}</span><button class="btn sm pri" data-add="${esc(x.id)}">＋ เพิ่ม</button></div>`).join('') : '<div class="sub">ไม่พบ</div>';
+        };
+        $('#al').onclick = async e => { const b = e.target.closest('[data-add]'); if (!b) return; try { await api('setRole', {emp_id: b.dataset.add, role: $('#ar').value}); toast('เพิ่มผู้ใช้แล้ว'); render(); } catch (er){ toast(errText(er.message), true); } };
       }];
   }
   if (tab === 'rooms'){
-    return [head + `<div class="card"><h3>ห้องยา</h3><div class="tw"><table class="t"><thead><tr><th>รหัส</th><th>ชื่อที่แสดง</th><th>ลำดับ</th><th>ใช้งาน</th><th></th></tr></thead><tbody>
-      ${S.allRooms.map(r => `<tr><td class="cd">${esc(r.code)}</td><td><input type="text" value="${esc(r.name)}" data-f="name"></td><td><input type="number" value="${r.sort}" data-f="sort" style="width:70px"></td><td><input type="checkbox" data-f="active" ${r.active ? 'checked' : ''}></td><td><button class="btn sm" data-code="${esc(r.code)}">บันทึก</button></td></tr>`).join('')}
-      <tr><td><input type="text" id="nrc" placeholder="รหัส" style="width:80px"></td><td><input type="text" id="nrn" placeholder="ชื่อห้องยา"></td><td><input type="number" id="nrs" value="${S.allRooms.length + 1}" style="width:70px"></td><td></td><td><button class="btn sm pri" id="nra">เพิ่มห้อง</button></td></tr>
+    return [head + `<div class="card"><h3>ห้องยา</h3><div class="tw"><table class="t"><thead><tr><th>รหัส</th><th>ชื่อที่แสดง</th><th>ชื่อ Store ใน Centrix</th><th>ลำดับ</th><th>ใช้งาน</th><th></th></tr></thead><tbody>
+      ${S.allRooms.map(r => `<tr><td class="cd">${esc(r.code)}</td><td><input type="text" value="${esc(r.name)}" data-f="name"></td><td><input type="text" value="${esc(r.centrix_store || '')}" data-f="store" placeholder="เช่น Pharmacy Building 1_OPD_1" style="min-width:240px"></td><td><input type="number" value="${r.sort}" data-f="sort" style="width:70px"></td><td><input type="checkbox" data-f="active" ${r.active ? 'checked' : ''}></td><td><button class="btn sm" data-code="${esc(r.code)}">บันทึก</button></td></tr>`).join('')}
+      <tr><td><input type="text" id="nrc" placeholder="รหัส" style="width:80px"></td><td><input type="text" id="nrn" placeholder="ชื่อห้องยา"></td><td><input type="text" id="nrst" placeholder="ชื่อ Store ใน Centrix"></td><td><input type="number" id="nrs" value="${S.allRooms.length + 1}" style="width:70px"></td><td></td><td><button class="btn sm pri" id="nra">เพิ่มห้อง</button></td></tr>
       </tbody></table></div></div>`, () => {
-        $$('button[data-code]').forEach(b => b.onclick = async () => { const tr = b.closest('tr'); try { await api('setRoom', {code: b.dataset.code, name: $('[data-f=name]', tr).value, sort: Number($('[data-f=sort]', tr).value), active: $('[data-f=active]', tr).checked}); toast('บันทึกแล้ว'); S.user = null; render(); } catch (e){ toast(errText(e.message), true); } });
-        $('#nra').onclick = async () => { try { await api('setRoom', {code: $('#nrc').value.trim(), name: $('#nrn').value.trim(), sort: Number($('#nrs').value)}); toast('เพิ่มแล้ว'); S.user = null; render(); } catch (e){ toast(errText(e.message), true); } };
+        $$('button[data-code]').forEach(b => b.onclick = async () => { const tr = b.closest('tr'); try { await api('setRoom', {code: b.dataset.code, name: $('[data-f=name]', tr).value, centrix_store: $('[data-f=store]', tr).value.trim(), sort: Number($('[data-f=sort]', tr).value), active: $('[data-f=active]', tr).checked}); toast('บันทึกแล้ว'); S.user = null; render(); } catch (e){ toast(errText(e.message), true); } });
+        $('#nra').onclick = async () => { try { await api('setRoom', {code: $('#nrc').value.trim(), name: $('#nrn').value.trim(), centrix_store: $('#nrst').value.trim(), sort: Number($('#nrs').value)}); toast('เพิ่มแล้ว'); S.user = null; render(); } catch (e){ toast(errText(e.message), true); } };
       }];
   }
   // drugs
@@ -982,7 +1222,7 @@ async function adminView(tab){
     <button class="btn" id="di">นำเข้าจาก Excel</button><button class="btn" id="dx">ส่งออก Excel</button><button class="btn pri" id="dn">＋ เพิ่มยา</button></div>
   </div>
   ${S.drugs.size === 0 ? `<div class="card" style="border-color:var(--pri)"><h3>เริ่มต้นใช้งาน: ยังไม่มีรายการยา</h3>
-    <p class="sub" style="margin:0 0 10px">โหลดรายการยาตั้งต้นจากไฟล์ Fixed stock PHAR 3 (2,867 รายการ พร้อมหน่วยเบิก จำนวนต่อหน่วย และแหล่ง TAM/ขอซื้อ) แล้วค่อยแก้หรือนำเข้าเพิ่มภายหลัง</p>
+    <p class="sub" style="margin:0 0 10px">โหลดรายการยาตั้งต้นจากไฟล์ Fixed stock PHAR 3 (2,990 รายการ พร้อมหน่วยเบิก จำนวนต่อหน่วย และแหล่ง TAM/ขอซื้อ) แล้วค่อยแก้หรือนำเข้าเพิ่มภายหลัง</p>
     <button class="btn pri" id="dseed">โหลดรายการยาตั้งต้น</button></div>` : ''}
   <div class="card" style="padding:0">
     <div class="row" style="padding:12px"><input type="search" id="dq" placeholder="ค้นหารหัส/ชื่อยา" class="grow">

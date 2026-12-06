@@ -1,6 +1,7 @@
-// ระบบเบิกยาห้องยา (Fixed stock) — Backend: Supabase Edge Function + Postgres
+// ระบบเบิกยาห้องยา — Backend: Supabase Edge Function + Postgres
 // Design & Developed by ภก.วทัญญู โตเจริญนิรัติศัย
 // ใช้บัญชีพนักงานชุดเดียวกับระบบเบิกพัสดุห้องยา (docs coll='staff') แต่สิทธิ์แยกในตาราง fs_roles
+// วิธีคิดยอด: เบิกตามยอดจ่ายจาก Centrix + เกณฑ์เศษ 60% ของหน่วยคลัง + ยอดยกไป (fs_carry)
 // POST text/plain JSON {a:'action', token, ...}
 import postgres from 'npm:postgres@3.4.4';
 
@@ -9,6 +10,7 @@ const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { max: 3, prepare: false,
 const DEFAULT_PW = '12345678';
 const TOKEN_MS = 12 * 3600 * 1000;
 const RANK: Record<string, number> = { user: 1, pharm: 2, admin: 3 };
+const ROUND_UP = 0.6; // เศษ >= 60% ของหน่วยคลัง ปัดขึ้น
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -39,7 +41,7 @@ async function getStaff(id: string) {
 }
 async function roleOf(id: string) {
   const r = await sql`select role from fs_roles where emp_id=${id}`;
-  return r.length ? r[0].role : 'user';
+  return r.length && RANK[r[0].role] ? r[0].role as string : null; // ใช้ได้เฉพาะคนที่ได้รับสิทธิ์ใน fs_roles
 }
 async function mkToken(id: string, st: any) {
   const ts = Date.now();
@@ -56,6 +58,7 @@ async function auth(token: string) {
   if (!st) return null;
   if ((await sign(t[0] + '|' + t[1] + '|' + (st.passHash || 'default'))) !== t[2]) return null;
   const role = await roleOf(t[1]);
+  if (!role) return null;
   return { id: t[1], st, role, name: `${st.first || ''} ${st.last || ''}`.trim() || t[1] };
 }
 type Me = NonNullable<Awaited<ReturnType<typeof auth>>>;
@@ -77,6 +80,7 @@ async function login(req: any) {
   }
   if (f.length) await sql`delete from fails where id=${id}`;
   const role = await roleOf(id);
+  if (!role) return { ok: false, code: 'no_access' };
   return { ok: true, token: await mkToken(id, st), user: pubUser(id, st, role) };
 }
 
@@ -97,27 +101,28 @@ async function changePw(me: Me, req: any) {
 const log = (q: any, me: Me, action: string, detail: unknown) =>
   q`insert into fs_log(emp_id, action, detail) values (${me.id}, ${action}, ${JSON.stringify(detail)}::text::jsonb)`;
 
-// ---------- สูตรยอดเติม ----------
-// G = Max (หน่วยจ่าย), K = ของที่มี (ยกมา+ฉุกเฉิน-คืน), L = ยอดจ่าย, D = หน่วยจ่ายต่อ 1 หน่วยเบิก, mn = Min (null = ไม่ได้ตั้ง)
-// เบิกทุกรอบที่มีของออก (คงเหลือต่ำกว่า Max) เป็นจำนวนเต็มหน่วยเบิกที่เติมแล้วไม่เกิน Max (ปัดลง)
-// ถ้าเติมแม้ 1 หน่วยเบิกแล้วจะเกิน Max = ยังไม่เบิก รอรอบถัดไป (Min ใช้เป็นจุดเตือนเท่านั้น)
-function suggest(G: number, K: number, L: number, D: number, _mn: number | null = null) {
-  if (!(G > 0)) return 0;
-  const rem = K - L;
-  if (rem >= G) return 0;
-  return Math.floor((G - rem) / D + 1e-9);
+// ---------- สูตรยอดเบิก ----------
+// total = ยอดยกมา + ยอดจ่าย − เบิกฉุกเฉิน + ส่งคืน (หน่วยจ่าย), pack = หน่วยจ่ายต่อ 1 หน่วยคลัง
+// เบิกเป็นจำนวนเต็มหน่วยคลัง และปัดขึ้น 1 เมื่อเศษ >= 60% ของหน่วยคลัง
+function requisition(total: number, pack: number) {
+  if (!(total > 0)) return 0;
+  const p = pack > 0 ? pack : 1;
+  const n = Math.floor(total / p + 1e-9);
+  const r = total - n * p;
+  return n + (r >= ROUND_UP * p - 1e-9 ? 1 : 0);
 }
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const code = (v: unknown) => String(v ?? '').trim().toUpperCase();
 const dateOrNull = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+const ymd = (d: unknown) => (d ? new Date(d as string).toISOString().slice(0, 10) : null);
 
 // ---------- อ่านข้อมูล ----------
 async function boot(me: Me, req: any) {
-  const rooms = await sql`select code, name, sort, active from fs_rooms order by sort, code`;
+  const rooms = await sql`select code, name, sort, active, centrix_store from fs_rooms order by sort, code`;
   const since = req.since ? new Date(Number(req.since)) : null;
   const drugs = since
-    ? await sql`select code, ps_code, name, pack::float8 pack, unit, supplier, buy, active, extract(epoch from updated_at)*1000 as u from fs_drugs where updated_at > ${since}`
-    : await sql`select code, ps_code, name, pack::float8 pack, unit, supplier, buy, active, extract(epoch from updated_at)*1000 as u from fs_drugs`;
+    ? await sql`select code, ps_code, name, pack::float8 pack, unit, uom, supplier, buy, active, extract(epoch from updated_at)*1000 as u from fs_drugs where updated_at > ${since}`
+    : await sql`select code, ps_code, name, pack::float8 pack, unit, uom, supplier, buy, active, extract(epoch from updated_at)*1000 as u from fs_drugs`;
   const cnt = await sql`select count(*)::int n from fs_drugs`;
   const names: Record<string, string> = {};
   for (const s of await sql`select id, coalesce(data->>'first','') || ' ' || coalesce(data->>'last','') n from docs where coll='staff'`) names[s.id] = s.n.trim();
@@ -126,96 +131,154 @@ async function boot(me: Me, req: any) {
 
 async function roomData(_me: Me, req: any) {
   const room = String(req.room || '');
-  const fixed = await sql`select code, qty::float8 qty, min_qty::float8 min from fs_fixed where room=${room} and qty > 0`;
-  const balance = await sql`select code, qty::float8 qty from fs_balance where room=${room}`;
+  const carry = await sql`select code, qty::float8 qty, updated_at from fs_carry where room=${room} and qty <> 0`;
   const moves = await sql`select id, code, kind, qty::float8 qty, note, created_by, created_at from fs_moves where room=${room} and round_id is null order by created_at desc`;
   const rounds = await sql`
     select r.id, r.room, r.period_start, r.period_end, r.req_date, r.status, r.note, r.created_by, r.created_at,
            r.approved_by, r.approved_at, r.received_by, r.received_at, r.usage_file,
            (select count(*)::int from fs_round_lines l where l.round_id=r.id and coalesce(l.adjust,l.suggest) > 0) as n_items
     from fs_rounds r where r.room=${room} order by r.created_at desc limit ${Math.min(num(req.limit) || 30, 200)}`;
-  return { ok: true, fixed, balance, moves, rounds };
+  const periods = await sql`select period_start, period_end, count(*)::int n, bool_or(round_id is not null) as has_round
+                            from fs_usage where room=${room} group by 1,2 order by period_end desc limit 12`;
+  return { ok: true, carry, moves, rounds, periods };
+}
+
+// ยอดใช้ย้อนหลังของห้อง: n งวดล่าสุดที่จบก่อนวันที่ before (ไม่รวมงวด exclude)
+async function history(room: string, before: string | null, n: number, exclude: [string, string] | null) {
+  const periods = await sql`
+    select period_start, period_end from fs_usage
+    where room=${room} ${before ? sql`and period_end < ${before}` : sql``}
+      ${exclude ? sql`and not (period_start=${exclude[0]} and period_end=${exclude[1]})` : sql``}
+    group by 1,2 order by period_end desc limit ${n}`;
+  if (!periods.length) return { periods: [], rows: [] };
+  const ps = periods.map((p: any) => ymd(p.period_start)), pe = periods.map((p: any) => ymd(p.period_end));
+  const rows = await sql`
+    select period_start, period_end, code, qty::float8 qty from fs_usage
+    where room=${room} and (period_start, period_end) in (select unnest(${ps}::date[]), unnest(${pe}::date[]))`;
+  return { periods: periods.reverse(), rows };
 }
 
 async function getRound(_me: Me, req: any) {
   const id = num(req.id);
   const r = await sql`select * from fs_rounds where id=${id}`;
   if (!r.length) fail('not_found');
-  const lines = await sql`select code, fixed::float8 fixed, min::float8 min, bf::float8 bf, emerg::float8 emerg, ret::float8 ret, usage::float8 usage,
-                          suggest::float8 suggest, adjust::float8 adjust, cf::float8 cf from fs_round_lines where round_id=${id}`;
+  const lines = await sql`select l.code, l.bf::float8 bf, l.emerg::float8 emerg, l.ret::float8 ret, l.usage::float8 usage,
+                          l.suggest::float8 suggest, l.adjust::float8 adjust, l.cf::float8 cf,
+                          f.min_qty::float8 smin, f.qty::float8 smax, b.qty::float8 sbal
+                          from fs_round_lines l
+                          left join fs_fixed f on f.room=${r[0].room} and f.code=l.code
+                          left join fs_balance b on b.room=${r[0].room} and b.code=l.code
+                          where l.round_id=${id}`;
   const moves = await sql`select id, code, kind, qty::float8 qty, note, created_by, created_at from fs_moves where round_id=${id} order by created_at`;
-  return { ok: true, round: r[0], lines, moves };
+  const rd = r[0], ps = ymd(rd.period_start), pe = ymd(rd.period_end);
+  const hist = await history(rd.room, ps, 3, ps && pe ? [ps, pe] : null);
+  return { ok: true, round: rd, lines, moves, hist };
 }
 
 async function staffList(me: Me) {
   need(me, 'admin');
-  const rows = await sql`select d.id, d.data->>'first' first, d.data->>'last' last, coalesce(r.role,'user') role
+  const rows = await sql`select d.id, d.data->>'first' first, d.data->>'last' last, coalesce(r.role,'none') role
                          from docs d left join fs_roles r on r.emp_id=d.id where d.coll='staff' order by d.id`;
   return { ok: true, staff: rows };
 }
 
 async function usageReport(_me: Me, req: any) {
-  const room = String(req.room || ''), n = Math.min(Math.max(num(req.n) || 8, 1), 52);
-  const rows = await sql`
-    with rr as (select id from fs_rounds where room=${room} and status in ('approved','received') order by created_at desc limit ${n})
-    select l.code, count(*)::int rounds, avg(l.usage)::float8 avg, min(l.usage)::float8 min, max(l.usage)::float8 max,
-           sum(case when l.fixed > 0 and l.bf + l.emerg - l.ret - l.usage < 0 then 1 else 0 end)::int short
-    from fs_round_lines l join rr on rr.id=l.round_id group by l.code`;
-  const cnt = await sql`select count(*)::int n from (select 1 from fs_rounds where room=${room} and status in ('approved','received') order by created_at desc limit ${n}) x`;
-  return { ok: true, rows, rounds: cnt[0].n };
+  const room = String(req.room || ''), n = Math.min(Math.max(num(req.n) || 8, 1), 26);
+  return { ok: true, ...(await history(room, null, n, null)) };
+}
+
+// ---------- ยอดใช้รายสัปดาห์ ----------
+function cleanUsage(usageIn: any) {
+  const usage = new Map<string, number>();
+  for (const k of Object.keys(usageIn || {})) {
+    const c = code(k), v = num(usageIn[k]);
+    if (c) usage.set(c, (usage.get(c) || 0) + v);
+  }
+  return usage;
+}
+async function saveUsage(q: any, room: string, ps: string, pe: string, usage: Map<string, number>, roundId: number | null) {
+  await q`delete from fs_usage where room=${room} and period_start=${ps} and period_end=${pe}`;
+  const rows = [...usage].map(([c, v]) => ({ room, period_start: ps, period_end: pe, code: c, qty: v, round_id: roundId }));
+  for (let i = 0; i < rows.length; i += 1000) {
+    await q`insert into fs_usage ${q(rows.slice(i, i + 1000), 'room', 'period_start', 'period_end', 'code', 'qty', 'round_id')}`;
+  }
+}
+async function importUsage(me: Me, req: any) {
+  need(me, 'pharm');
+  const room = String(req.room || ''), ps = dateOrNull(req.period_start), pe = dateOrNull(req.period_end);
+  if (!ps || !pe) fail('bad_period');
+  return await sql.begin(async (q: any) => {
+    const rm = await q`select 1 from fs_rooms where code=${room}`;
+    if (!rm.length) fail('bad_room');
+    const used = await q`select round_id from fs_usage where room=${room} and period_start=${ps} and period_end=${pe} and round_id is not null limit 1`;
+    if (used.length) fail('period_has_round:' + used[0].round_id);
+    const usage = cleanUsage(req.usage);
+    await saveUoms(q, req.uoms);
+    await saveUsage(q, room, ps!, pe!, usage, null);
+    await log(q, me, 'importUsage', { room, ps, pe, n: usage.size });
+    return { ok: true, n: usage.size };
+  });
+}
+async function deleteUsage(me: Me, req: any) {
+  need(me, 'admin');
+  const room = String(req.room || ''), ps = dateOrNull(req.period_start), pe = dateOrNull(req.period_end);
+  const r = await sql`delete from fs_usage where room=${room} and period_start=${ps} and period_end=${pe} and round_id is null`;
+  return { ok: true, n: r.count };
 }
 
 // ---------- รอบเบิก ----------
+async function saveUoms(q: any, uoms: unknown) {
+  if (!uoms || typeof uoms !== 'object') return;
+  const rows = Object.entries(uoms as Record<string, unknown>).map(([c, u]) => ({ code: code(c), uom: String(u ?? '').trim().slice(0, 40) })).filter(r => r.code && r.uom);
+  for (let i = 0; i < rows.length; i += 1000)
+    await q`update fs_drugs d set uom=v.uom, updated_at=now() from (select * from json_to_recordset(${JSON.stringify(rows.slice(i, i + 1000))}::text::json) as x(code text, uom text)) v
+            where d.code=v.code and d.uom is distinct from v.uom`; // updated_at ขยับด้วยเพื่อให้ cache หน้าเว็บรับค่าใหม่;
+}
 async function createRound(me: Me, req: any) {
+  need(me, 'pharm');
   const room = String(req.room || '');
-  const usageIn = req.usage || {};
+  const ps = dateOrNull(req.period_start), pe = dateOrNull(req.period_end);
   return await sql.begin(async (q: any) => {
     await q`select pg_advisory_xact_lock(hashtext('fs_room_' || ${room}))`;
     const rm = await q`select code from fs_rooms where code=${room} and active`;
     if (!rm.length) fail('bad_room');
     const open = await q`select id from fs_rounds where room=${room} and status='submitted'`;
     if (open.length) fail('open_round:' + open[0].id);
+    if (ps && pe) {
+      const dup = await q`select round_id from fs_usage where room=${room} and period_start=${ps} and period_end=${pe} and round_id is not null limit 1`;
+      if (dup.length) fail('period_has_round:' + dup[0].round_id);
+    }
 
+    await saveUoms(q, req.uoms);
     const drugs = new Map<string, number>();
     for (const d of await q`select code, pack::float8 pack from fs_drugs`) drugs.set(d.code, d.pack > 0 ? d.pack : 1);
-    const fixed = new Map<string, number>(), mins = new Map<string, number | null>(), bal = new Map<string, number>();
-    for (const r of await q`select code, qty::float8 qty, min_qty::float8 mn from fs_fixed where room=${room}`) { fixed.set(r.code, r.qty); mins.set(r.code, r.mn); }
-    for (const r of await q`select code, qty::float8 qty from fs_balance where room=${room}`) bal.set(r.code, r.qty);
+    const carry = new Map<string, number>();
+    for (const r of await q`select code, qty::float8 qty from fs_carry where room=${room} and qty <> 0`) carry.set(r.code, r.qty);
     const moves = await q`select id, code, kind, qty::float8 qty from fs_moves where room=${room} and round_id is null`;
     const em = new Map<string, number>(), rt = new Map<string, number>();
     for (const m of moves) {
       const t = m.kind === 'emerg' ? em : rt;
       t.set(m.code, (t.get(m.code) || 0) + m.qty);
     }
-    const usage = new Map<string, number>(), unknown: string[] = [];
-    for (const k of Object.keys(usageIn)) {
-      const c = code(k), v = num(usageIn[k]);
-      if (!c) continue;
-      if (!drugs.has(c)) { unknown.push(c); continue; }
-      usage.set(c, (usage.get(c) || 0) + v);
-    }
-    const codes = new Set<string>();
-    for (const [c, v] of fixed) if (v > 0) codes.add(c);
-    for (const c of [...usage.keys(), ...bal.keys(), ...em.keys(), ...rt.keys()]) codes.add(c);
+    const all = cleanUsage(req.usage), usage = new Map<string, number>(), unknown: string[] = [];
+    for (const [c, v] of all) { if (drugs.has(c)) usage.set(c, v); else unknown.push(c); }
+    const codes = new Set<string>([...usage.keys(), ...carry.keys(), ...em.keys(), ...rt.keys()]);
 
     const r = await q`insert into fs_rounds(room, period_start, period_end, req_date, note, usage_file, created_by)
-      values (${room}, ${dateOrNull(req.period_start)}, ${dateOrNull(req.period_end)},
-              coalesce(${dateOrNull(req.req_date)}::date, (now() at time zone 'Asia/Bangkok')::date), ${req.note || null}, ${req.file || null}, ${me.id})
+      values (${room}, ${ps}, ${pe}, coalesce(${dateOrNull(req.req_date)}::date, (now() at time zone 'Asia/Bangkok')::date),
+              ${req.note || null}, ${req.file || null}, ${me.id})
       returning id`;
     const id = r[0].id;
     const lines = [];
     for (const c of codes) {
-      const G = fixed.get(c) || 0;
-      const bf = bal.has(c) ? bal.get(c)! : G; // ยังไม่มียอดยกมา = ถือว่าเริ่มเต็ม Fixed
-      const e = em.get(c) || 0, t = rt.get(c) || 0, L = usage.get(c) || 0;
-      const mn = G > 0 ? (mins.get(c) ?? null) : null;
-      lines.push({ round_id: id, code: c, fixed: G, min: mn, bf, emerg: e, ret: t, usage: L, suggest: suggest(G, bf + e - t, L, drugs.get(c)!, mn) });
+      const bf = carry.get(c) || 0, e = em.get(c) || 0, t = rt.get(c) || 0, L = usage.get(c) || 0;
+      lines.push({ round_id: id, code: c, fixed: 0, bf, emerg: e, ret: t, usage: L, suggest: requisition(bf + L - e + t, drugs.get(c)!) });
     }
     for (let i = 0; i < lines.length; i += 1000) {
-      const chunk = lines.slice(i, i + 1000);
-      await q`insert into fs_round_lines ${q(chunk, 'round_id', 'code', 'fixed', 'min', 'bf', 'emerg', 'ret', 'usage', 'suggest')}`;
+      await q`insert into fs_round_lines ${q(lines.slice(i, i + 1000), 'round_id', 'code', 'fixed', 'bf', 'emerg', 'ret', 'usage', 'suggest')}`;
     }
     if (moves.length) await q`update fs_moves set round_id=${id} where id in ${q(moves.map((m: any) => m.id))}`;
+    if (ps && pe) await saveUsage(q, room, ps, pe, all, id);
     await log(q, me, 'createRound', { id, room, lines: lines.length, unknown: unknown.length });
     return { ok: true, id, lines: lines.length, unknown };
   });
@@ -235,19 +298,17 @@ async function saveAdjust(me: Me, req: any) {
     if (r.status !== 'submitted') fail('bad_status');
     let n = 0;
     for (const k of Object.keys(ch)) {
-      const v = ch[k] === null || ch[k] === '' ? null : Math.max(0, num(ch[k]));
+      const v = ch[k] === null || ch[k] === '' ? null : Math.max(0, Math.round(num(ch[k])));
       const u = await q`update fs_round_lines set adjust=${v} where round_id=${id} and code=${code(k)}`;
       n += u.count;
     }
     // ยาที่ไม่อยู่ในรอบ แต่อยากเบิกเพิ่ม
     for (const a of req.add || []) {
-      const c = code(a.code), v = Math.max(0, num(a.qty));
+      const c = code(a.code), v = Math.max(0, Math.round(num(a.qty)));
       const d = await q`select 1 from fs_drugs where code=${c}`;
       if (!d.length) fail('unknown_drug:' + c);
-      await q`insert into fs_round_lines(round_id, code, fixed, min, bf, suggest, adjust)
-              values (${id}, ${c}, coalesce((select qty from fs_fixed where room=${r.room} and code=${c}),0),
-                      (select min_qty from fs_fixed where room=${r.room} and code=${c}),
-                      coalesce((select qty from fs_balance where room=${r.room} and code=${c}),0), 0, ${v})
+      await q`insert into fs_round_lines(round_id, code, fixed, bf, suggest, adjust)
+              values (${id}, ${c}, 0, coalesce((select qty from fs_carry where room=${r.room} and code=${c}),0), 0, ${v})
               on conflict (round_id, code) do update set adjust=excluded.adjust`;
       n++;
     }
@@ -262,9 +323,10 @@ async function approve(me: Me, req: any) {
   return await sql.begin(async (q: any) => {
     const r = await lockRound(q, id);
     if (r.status !== 'submitted') fail('bad_status');
-    await q`update fs_round_lines l set cf = l.bf + l.emerg - l.ret - l.usage + coalesce(l.adjust, l.suggest) * coalesce(nullif(d.pack,0),1)
+    // ยอดยกไป = (ยกมา + จ่าย − ฉุกเฉิน + คืน) − เบิก × หน่วยจ่ายต่อหน่วยคลัง (ติดลบ = เบิกเกิน หักรอบหน้า)
+    await q`update fs_round_lines l set cf = l.bf + l.usage - l.emerg + l.ret - coalesce(l.adjust, l.suggest) * coalesce(nullif(d.pack,0),1)
             from fs_drugs d where d.code=l.code and l.round_id=${id}`;
-    await q`insert into fs_balance(room, code, qty, updated_at)
+    await q`insert into fs_carry(room, code, qty, updated_at)
             select ${r.room}, code, cf, now() from fs_round_lines where round_id=${id}
             on conflict (room, code) do update set qty=excluded.qty, updated_at=now()`;
     await q`update fs_rounds set status='approved', approved_by=${me.id}, approved_at=now() where id=${id}`;
@@ -291,6 +353,7 @@ async function cancelRound(me: Me, req: any) {
     if (r.status !== 'submitted') fail('bad_status');
     if (r.created_by !== me.id) need(me, 'pharm');
     await q`update fs_moves set round_id=null where round_id=${id}`;
+    await q`delete from fs_usage where round_id=${id}`;
     await q`update fs_rounds set status='cancelled', cancelled_by=${me.id}, cancelled_at=now() where id=${id}`;
     await log(q, me, 'cancel', { id });
     return { ok: true };
@@ -353,78 +416,116 @@ async function setDrug(me: Me, req: any) {
             supplier=excluded.supplier, buy=excluded.buy, active=excluded.active, updated_at=now()`;
   return { ok: true };
 }
-async function importRoomQty(me: Me, req: any, table: 'fs_fixed' | 'fs_balance') {
+async function importCarry(me: Me, req: any) {
   need(me, 'admin');
   const room = String(req.room || '');
-  const agg = new Map<string, number>(), mins = new Map<string, number | null>();
-  for (const r of req.rows || []) {
-    const c = code(r.code);
-    if (!c) continue;
-    agg.set(c, (req.sum ? agg.get(c) || 0 : 0) + num(r.qty));
-    if (r.min !== undefined && r.min !== null && r.min !== '') mins.set(c, num(r.min));
-  }
+  const agg = new Map<string, number>();
+  for (const r of req.rows || []) { const c = code(r.code); if (c) agg.set(c, (agg.get(c) || 0) + num(r.qty)); }
   return await sql.begin(async (q: any) => {
     const rm = await q`select 1 from fs_rooms where code=${room}`;
     if (!rm.length) fail('bad_room');
     const known = new Set((await q`select code from fs_drugs`).map((d: any) => d.code));
     const rows = [], unknown: string[] = [];
-    const withMin = table === 'fs_fixed' && !!req.hasMin;
-    for (const [c, v] of agg) { if (known.has(c)) rows.push({ room, code: c, qty: v, min_qty: mins.has(c) ? mins.get(c) : null }); else unknown.push(c); }
-    if (req.replace) await q`delete from ${q(table)} where room=${room}`;
+    for (const [c, v] of agg) { if (known.has(c)) rows.push({ room, code: c, qty: v }); else unknown.push(c); }
+    if (req.replace) await q`delete from fs_carry where room=${room}`;
     for (let i = 0; i < rows.length; i += 1000) {
-      if (withMin) {
-        await q`insert into fs_fixed ${q(rows.slice(i, i + 1000), 'room', 'code', 'qty', 'min_qty')}
-                on conflict (room, code) do update set qty=excluded.qty, min_qty=excluded.min_qty, updated_at=now()`;
-      } else {
-        await q`insert into ${q(table)} ${q(rows.slice(i, i + 1000), 'room', 'code', 'qty')}
-                on conflict (room, code) do update set qty=excluded.qty, updated_at=now()`;
-      }
+      await q`insert into fs_carry ${q(rows.slice(i, i + 1000), 'room', 'code', 'qty')}
+              on conflict (room, code) do update set qty=excluded.qty, updated_at=now()`;
     }
-    await log(q, me, 'import_' + table, { room, n: rows.length, replace: !!req.replace });
+    await log(q, me, 'importCarry', { room, n: rows.length, replace: !!req.replace });
     return { ok: true, n: rows.length, unknown };
   });
 }
-async function setRoomQty(me: Me, req: any, table: 'fs_fixed' | 'fs_balance') {
+async function setCarry(me: Me, req: any) {
   need(me, 'admin');
   const room = String(req.room || ''), c = code(req.code), v = num(req.qty);
-  if (table === 'fs_fixed' && 'min' in req) {
-    const mn = req.min === null || req.min === '' ? null : num(req.min);
-    await sql`insert into fs_fixed (room, code, qty, min_qty) values (${room}, ${c}, ${v}, ${mn})
-              on conflict (room, code) do update set qty=excluded.qty, min_qty=excluded.min_qty, updated_at=now()`;
-    return { ok: true };
-  }
-  await sql`insert into ${sql(table)} (room, code, qty) values (${room}, ${c}, ${v})
+  await sql`insert into fs_carry (room, code, qty) values (${room}, ${c}, ${v})
             on conflict (room, code) do update set qty=excluded.qty, updated_at=now()`;
   return { ok: true };
+}
+async function clearCarry(me: Me, req: any) {
+  need(me, 'admin');
+  const room = String(req.room || '');
+  const r = await sql`delete from fs_carry where room=${room}`;
+  await sql`insert into fs_log(emp_id, action, detail) values (${me.id}, 'clearCarry', ${JSON.stringify({ room, n: r.count })}::text::jsonb)`;
+  return { ok: true, n: r.count };
 }
 async function setRole(me: Me, req: any) {
   need(me, 'admin');
   const id = String(req.emp_id || ''), role = String(req.role || '');
-  if (!RANK[role]) fail('bad_request');
+  if (!RANK[role] && role !== 'none') fail('bad_request');
+  if (!(await getStaff(id))) fail('no_user');
   if (id === me.id && role !== 'admin') {
     const n = await sql`select count(*)::int n from fs_roles where role='admin' and emp_id<>${id}`;
     if (!n[0].n) fail('last_admin');
   }
-  await sql`insert into fs_roles(emp_id, role) values (${id}, ${role}) on conflict (emp_id) do update set role=excluded.role, updated_at=now()`;
+  if (role === 'none') await sql`delete from fs_roles where emp_id=${id}`;
+  else await sql`insert into fs_roles(emp_id, role) values (${id}, ${role}) on conflict (emp_id) do update set role=excluded.role, updated_at=now()`;
+  await sql`insert into fs_log(emp_id, action, detail) values (${me.id}, 'setRole', ${JSON.stringify({ id, role })}::text::jsonb)`;
   return { ok: true };
 }
 async function setRoom(me: Me, req: any) {
   need(me, 'admin');
   const c = String(req.code || '').trim();
   if (!c || !String(req.name || '').trim()) fail('bad_request');
-  await sql`insert into fs_rooms(code, name, sort, active) values (${c}, ${String(req.name).trim()}, ${num(req.sort)}, ${req.active !== false})
-            on conflict (code) do update set name=excluded.name, sort=excluded.sort, active=excluded.active`;
+  const store = req.centrix_store ? String(req.centrix_store).trim() : null;
+  await sql`insert into fs_rooms(code, name, sort, active, centrix_store) values (${c}, ${String(req.name).trim()}, ${num(req.sort)}, ${req.active !== false}, ${store})
+            on conflict (code) do update set name=excluded.name, sort=excluded.sort, active=excluded.active, centrix_store=excluded.centrix_store`;
   return { ok: true };
 }
 
+
+// ---------- Min / Max / คงเหลือ (หน่วยห้องยา) — แสดงประกอบการพิจารณา ยังไม่ใช้คำนวณ ----------
+async function importStock(me: Me, req: any) {
+  need(me, 'admin');
+  const room = String(req.room || '');
+  const rm = await sql`select 1 from fs_rooms where code=${room}`;
+  if (!rm.length) fail('bad_room');
+  const known = new Set((await sql`select code from fs_drugs`).map((d: any) => d.code));
+  const fx = new Map<string, any>(), bl = new Map<string, any>(), unknown = new Set<string>();
+  const val = (v: unknown) => (v === null || v === undefined || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
+  for (const r of Array.isArray(req.rows) ? req.rows : []) {
+    const c = code(r.code); if (!c) continue;
+    if (!known.has(c)) { unknown.add(c); continue; }
+    const mn = val(r.min), mx = val(r.max), b = val(r.bal);
+    if (mn !== null || mx !== null) fx.set(c, { room, code: c, qty: mx ?? 0, min_qty: mn });
+    if (b !== null) bl.set(c, { room, code: c, qty: b });
+  }
+  return await sql.begin(async (q: any) => {
+    if (req.replace) { await q`delete from fs_fixed where room=${room}`; if (bl.size) await q`delete from fs_balance where room=${room}`; }
+    const F = [...fx.values()], B = [...bl.values()];
+    for (let i = 0; i < F.length; i += 1000)
+      await q`insert into fs_fixed ${q(F.slice(i, i + 1000), 'room', 'code', 'qty', 'min_qty')}
+              on conflict (room, code) do update set qty=excluded.qty, min_qty=excluded.min_qty, updated_at=now()`;
+    for (let i = 0; i < B.length; i += 1000)
+      await q`insert into fs_balance ${q(B.slice(i, i + 1000), 'room', 'code', 'qty')}
+              on conflict (room, code) do update set qty=excluded.qty, updated_at=now()`;
+    await log(q, me, 'importStock', { room, minmax: F.length, bal: B.length, unknown: unknown.size });
+    return { ok: true, minmax: F.length, bal: B.length, unknown: [...unknown] };
+  });
+}
+async function clearStock(me: Me, req: any) {
+  need(me, 'admin');
+  const room = String(req.room || '');
+  const a = await sql`delete from fs_fixed where room=${room}`, b = await sql`delete from fs_balance where room=${room}`;
+  return { ok: true, n: a.count + b.count };
+}
+async function stockList(_me: Me, req: any) {
+  const room = String(req.room || '');
+  const rows = await sql`
+    select coalesce(f.code, b.code) code, f.min_qty::float8 min, f.qty::float8 max, b.qty::float8 bal,
+           greatest(f.updated_at, b.updated_at) updated_at
+    from fs_fixed f full join (select * from fs_balance where room=${room}) b on b.code=f.code and b.room=f.room
+    where coalesce(f.room, b.room)=${room}`;
+  return { ok: true, rows };
+}
+
 const ACTIONS: Record<string, (me: Me, req: any) => Promise<unknown>> = {
-  boot, roomData, round: getRound, staffList, usageReport,
+  boot, roomData, round: getRound, staffList, usageReport, stockList,
   createRound, saveAdjust, approve, receive, cancelRound, addMove, delMove,
+  importUsage, deleteUsage,
   importDrugs, setDrug, setRole, setRoom,
-  importFixed: (me, r) => importRoomQty(me, r, 'fs_fixed'),
-  importBalance: (me, r) => importRoomQty(me, r, 'fs_balance'),
-  setFixed: (me, r) => setRoomQty(me, r, 'fs_fixed'),
-  setBalance: (me, r) => setRoomQty(me, r, 'fs_balance'),
+  importCarry, setCarry, clearCarry, importStock, clearStock,
   changePw,
 };
 
