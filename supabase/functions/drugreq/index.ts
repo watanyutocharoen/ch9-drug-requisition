@@ -121,8 +121,8 @@ async function boot(me: Me, req: any) {
   const rooms = await sql`select code, name, sort, active, centrix_store from fs_rooms order by sort, code`;
   const since = req.since ? new Date(Number(req.since)) : null;
   const drugs = since
-    ? await sql`select code, ps_code, name, pack::float8 pack, unit, uom, supplier, buy, active, skip_req, extract(epoch from updated_at)*1000 as u from fs_drugs where updated_at > ${since}`
-    : await sql`select code, ps_code, name, pack::float8 pack, unit, uom, supplier, buy, active, skip_req, extract(epoch from updated_at)*1000 as u from fs_drugs`;
+    ? await sql`select code, ps_code, name, pack::float8 pack, unit, uom, cat, supplier, buy, active, skip_req, extract(epoch from updated_at)*1000 as u from fs_drugs where updated_at > ${since}`
+    : await sql`select code, ps_code, name, pack::float8 pack, unit, uom, cat, supplier, buy, active, skip_req, extract(epoch from updated_at)*1000 as u from fs_drugs`;
   const cnt = await sql`select count(*)::int n from fs_drugs`;
   const names: Record<string, string> = {};
   for (const s of await sql`select id, coalesce(data->>'first','') || ' ' || coalesce(data->>'last','') n from docs where coll='staff'`) names[s.id] = s.n.trim();
@@ -135,7 +135,7 @@ async function roomData(_me: Me, req: any) {
   const moves = await sql`select id, code, kind, qty::float8 qty, note, created_by, created_at from fs_moves where room=${room} and round_id is null order by created_at desc`;
   const rounds = await sql`
     select r.id, r.room, r.period_start, r.period_end, r.req_date, r.status, r.note, r.created_by, r.created_at,
-           r.approved_by, r.approved_at, r.received_by, r.received_at, r.usage_file,
+           r.approved_by, r.approved_at, r.received_by, r.received_at, r.usage_file, r.kind,
            (select count(*)::int from fs_round_lines l where l.round_id=r.id and coalesce(l.adjust,l.suggest) > 0) as n_items
     from fs_rounds r where r.room=${room} order by r.created_at desc limit ${Math.min(num(req.limit) || 30, 200)}`;
   const periods = await sql`select period_start, period_end, count(*)::int n, bool_or(round_id is not null) as has_round
@@ -145,11 +145,15 @@ async function roomData(_me: Me, req: any) {
 
 // ยอดใช้ย้อนหลังของห้อง: n งวดล่าสุดที่จบก่อนวันที่ before (ไม่รวมงวด exclude)
 async function history(room: string, before: string | null, n: number, exclude: [string, string] | null) {
-  const periods = await sql`
+  // เลือกสัปดาห์ที่เริ่มวันเดียวกับรอบนี้ก่อน (รอบจันทร์/พฤหัสช่วงไม่ตรงกัน) ถ้าไม่มีค่อยใช้ทุกช่วง
+  const pick = (sameDow: boolean) => sql`
     select period_start, period_end from fs_usage
     where room=${room} ${before ? sql`and period_end < ${before}` : sql``}
       ${exclude ? sql`and not (period_start=${exclude[0]} and period_end=${exclude[1]})` : sql``}
+      ${sameDow && before ? sql`and extract(dow from period_start) = extract(dow from ${before}::date)` : sql``}
     group by 1,2 order by period_end desc limit ${n}`;
+  let periods = await pick(true);
+  if (!periods.length) periods = await pick(false);
   if (!periods.length) return { periods: [], rows: [] };
   const ps = periods.map((p: any) => ymd(p.period_start)), pe = periods.map((p: any) => ymd(p.period_end));
   const rows = await sql`
@@ -214,6 +218,7 @@ async function importUsage(me: Me, req: any) {
     if (used.length) fail('period_has_round:' + used[0].round_id);
     const usage = cleanUsage(req.usage);
     await saveUoms(q, req.uoms);
+    await saveCats(q, req.cats);
     await saveUsage(q, room, ps!, pe!, usage, null);
     await log(q, me, 'importUsage', { room, ps, pe, n: usage.size });
     return { ok: true, n: usage.size };
@@ -234,6 +239,23 @@ async function saveUoms(q: any, uoms: unknown) {
     await q`update fs_drugs d set uom=v.uom, updated_at=now() from (select * from json_to_recordset(${JSON.stringify(rows.slice(i, i + 1000))}::text::json) as x(code text, uom text)) v
             where d.code=v.code and d.uom is distinct from v.uom`; // updated_at ขยับด้วยเพื่อให้ cache หน้าเว็บรับค่าใหม่;
 }
+// หมวดใบเบิกจากไฟล์ Centrix: {code: 'supply'|'liquid'|'tablet'}
+async function saveCats(q: any, cats: unknown) {
+  if (!cats || typeof cats !== 'object') return;
+  const ok = new Set(['supply', 'liquid', 'tablet']);
+  const rows = Object.entries(cats as Record<string, unknown>).map(([c, v]) => ({ code: code(c), cat: String(v ?? '') })).filter(r => r.code && ok.has(r.cat));
+  for (let i = 0; i < rows.length; i += 1000)
+    await q`update fs_drugs d set cat=v.cat, updated_at=now() from (select * from json_to_recordset(${JSON.stringify(rows.slice(i, i + 1000))}::text::json) as x(code text, cat text)) v
+            where d.code=v.code and d.cat is distinct from v.cat`;
+}
+// หมวดใบเบิก: รหัสตำแหน่งที่ 5 = T ยาเม็ด, I/L/C/D = ยาฉีด/ยาน้ำ/ยาครีม/น้ำเกลือ นอกนั้นเวชภัณฑ์
+function guessCat(c: string) {
+  const a = c.charAt(3), b = c.charAt(4);
+  if ('LOS'.includes(a) && a && b === 'T') return 'tablet';
+  if ('LOS'.includes(a) && a && 'ILCD'.includes(b) && b) return 'liquid';
+  return 'supply';
+}
+const inKind = (kind: string, cat: string) => kind === 'all' || (kind === 'thu' ? cat === 'tablet' : cat !== 'tablet');
 async function createRound(me: Me, req: any) {
   need(me, 'pharm');
   const room = String(req.room || '');
@@ -242,19 +264,30 @@ async function createRound(me: Me, req: any) {
     await q`select pg_advisory_xact_lock(hashtext('fs_room_' || ${room}))`;
     const rm = await q`select code from fs_rooms where code=${room} and active`;
     if (!rm.length) fail('bad_room');
-    const open = await q`select id from fs_rounds where room=${room} and status='submitted'`;
+    const kind = ['mon', 'thu'].includes(req.kind) ? String(req.kind) : 'all';
+    // รอบจันทร์ (เวชภัณฑ์+ยาครีม/ฉีด/น้ำ) กับรอบพฤหัส (ยาเม็ด) เปิดพร้อมกันได้ แต่ชนิดเดียวกันหรือรอบรวมเปิดซ้อนไม่ได้
+    const overlap = kind === 'all' ? q`true` : q`kind in ('all', ${kind})`;
+    const open = await q`select id from fs_rounds where room=${room} and status='submitted' and ${overlap}`;
     if (open.length) fail('open_round:' + open[0].id);
+    let usageTaken = false;
     if (ps && pe) {
-      const dup = await q`select round_id from fs_usage where room=${room} and period_start=${ps} and period_end=${pe} and round_id is not null limit 1`;
-      if (dup.length) fail('period_has_round:' + dup[0].round_id);
+      const dup = await q`select r.id, r.kind from fs_usage u join fs_rounds r on r.id=u.round_id
+                          where u.room=${room} and u.period_start=${ps} and u.period_end=${pe} and r.status <> 'cancelled' limit 1`;
+      if (dup.length && (kind === 'all' || dup[0].kind === 'all' || dup[0].kind === kind)) fail('period_has_round:' + dup[0].id);
+      usageTaken = dup.length > 0; // ช่วงนี้อีกชนิดเก็บยอดใช้ไว้แล้ว ไม่ต้องเขียนทับ
     }
 
     await saveUoms(q, req.uoms);
-    const drugs = new Map<string, number>(), skip = new Set<string>();
-    for (const d of await q`select code, pack::float8 pack, skip_req from fs_drugs`) { drugs.set(d.code, d.pack > 0 ? d.pack : 1); if (d.skip_req) skip.add(d.code); }
+    await saveCats(q, req.cats);
+    const drugs = new Map<string, number>(), skip = new Set<string>(), bycase = new Set<string>();
+    for (const d of await q`select code, pack::float8 pack, skip_req, cat from fs_drugs`) {
+      drugs.set(d.code, d.pack > 0 ? d.pack : 1);
+      if (d.skip_req) bycase.add(d.code);
+      if (d.skip_req || (kind !== 'all' && !inKind(kind, d.cat || guessCat(d.code)))) skip.add(d.code);
+    }
     const carry = new Map<string, number>();
     for (const r of await q`select code, qty::float8 qty from fs_carry where room=${room} and qty <> 0`) carry.set(r.code, r.qty);
-    const moves = await q`select id, code, kind, qty::float8 qty from fs_moves where room=${room} and round_id is null`;
+    const moves = (await q`select id, code, kind, qty::float8 qty from fs_moves where room=${room} and round_id is null`).filter((m: any) => !skip.has(m.code));
     const em = new Map<string, number>(), rt = new Map<string, number>();
     for (const m of moves) {
       const t = m.kind === 'emerg' ? em : rt;
@@ -263,11 +296,12 @@ async function createRound(me: Me, req: any) {
     const all = cleanUsage(req.usage), usage = new Map<string, number>(), unknown: string[] = [];
     for (const [c, v] of all) { if (drugs.has(c)) usage.set(c, v); else unknown.push(c); }
     const codes = new Set<string>([...usage.keys(), ...carry.keys(), ...em.keys(), ...rt.keys()].filter(c => !skip.has(c)));
-    const skipped = [...usage.keys()].filter(c => skip.has(c));
+    const skipped = [...usage.keys()].filter(c => bycase.has(c));
+    const other = [...usage.keys()].filter(c => skip.has(c) && !bycase.has(c)).length; // ยาหมวดของอีกรอบ
 
-    const r = await q`insert into fs_rounds(room, period_start, period_end, req_date, note, usage_file, created_by)
+    const r = await q`insert into fs_rounds(room, period_start, period_end, req_date, note, usage_file, created_by, kind)
       values (${room}, ${ps}, ${pe}, coalesce(${dateOrNull(req.req_date)}::date, (now() at time zone 'Asia/Bangkok')::date),
-              ${req.note || null}, ${req.file || null}, ${me.id})
+              ${req.note || null}, ${req.file || null}, ${me.id}, ${kind})
       returning id`;
     const id = r[0].id;
     const lines = [];
@@ -279,9 +313,9 @@ async function createRound(me: Me, req: any) {
       await q`insert into fs_round_lines ${q(lines.slice(i, i + 1000), 'round_id', 'code', 'fixed', 'bf', 'emerg', 'ret', 'usage', 'suggest')}`;
     }
     if (moves.length) await q`update fs_moves set round_id=${id} where id in ${q(moves.map((m: any) => m.id))}`;
-    if (ps && pe) await saveUsage(q, room, ps, pe, all, id);
-    await log(q, me, 'createRound', { id, room, lines: lines.length, unknown: unknown.length, skipped: skipped.length });
-    return { ok: true, id, lines: lines.length, unknown, skipped };
+    if (ps && pe && !usageTaken) await saveUsage(q, room, ps, pe, all, id);
+    await log(q, me, 'createRound', { id, room, kind, lines: lines.length, unknown: unknown.length, skipped: skipped.length, other });
+    return { ok: true, id, kind, lines: lines.length, unknown, skipped, other };
   });
 }
 
@@ -410,11 +444,12 @@ async function setDrug(me: Me, req: any) {
   need(me, 'admin');
   const d = req.drug || {}, c = code(d.code);
   if (!c || !String(d.name || '').trim()) fail('bad_request');
-  await sql`insert into fs_drugs(code, ps_code, name, pack, unit, supplier, buy, active, skip_req)
+  const cat = ['supply', 'liquid', 'tablet'].includes(d.cat) ? d.cat : guessCat(c);
+  await sql`insert into fs_drugs(code, ps_code, name, pack, unit, supplier, buy, active, skip_req, cat)
             values (${c}, ${d.ps_code || null}, ${String(d.name).trim()}, ${num(d.pack) > 0 ? num(d.pack) : 1}, ${d.unit || null},
-                    ${d.supplier === 'tam' ? 'tam' : 'main'}, ${!!d.buy}, ${d.active !== false}, ${!!d.skip_req})
+                    ${d.supplier === 'tam' ? 'tam' : 'main'}, ${!!d.buy}, ${d.active !== false}, ${!!d.skip_req}, ${cat})
             on conflict (code) do update set ps_code=excluded.ps_code, name=excluded.name, pack=excluded.pack, unit=excluded.unit,
-            supplier=excluded.supplier, buy=excluded.buy, active=excluded.active, skip_req=excluded.skip_req, updated_at=now()`;
+            supplier=excluded.supplier, buy=excluded.buy, active=excluded.active, skip_req=excluded.skip_req, cat=excluded.cat, updated_at=now()`;
   return { ok: true };
 }
 async function importCarry(me: Me, req: any) {
