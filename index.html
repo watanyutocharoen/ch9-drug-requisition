@@ -338,6 +338,10 @@ function requisition(total, pack){
 const lineTotal = l => l.bf + l.usage - l.emerg + l.ret;           // รวมที่ต้องเบิก (หน่วยจ่าย)
 const lineCarry = (l, q) => lineTotal(l) - q * (l.g.pack || 1);    // ยอดยกไป (หน่วยจ่าย)
 // หมายเหตุของแต่ละรายการ (แสดงบนจอ ใบเบิก และไฟล์ส่งออก)
+// ไม่เบิก: Substock แก้เป็น 0 (ระบบคำนวณให้เบิก) / ระบบยังไม่เบิก (เศษไม่ถึง 60%)
+const holdSub = (l, q) => q === 0 && l.suggest > 0;
+const holdSys = (l, q) => q === 0 && !(l.suggest > 0) && lineTotal(l) > 0;
+const holdTxt = (l, q) => holdSub(l, q) ? 'Substock แก้เป็นไม่เบิก' : holdSys(l, q) ? 'ระบบยังไม่เบิก (ไม่ถึง 60%)' : q > 0 ? 'เบิก' : '';
 function lineNote(l, q){
   const p = l.g.pack || 1, u = l.g.unit || 'หน่วยคลัง', total = lineTotal(l), cf = total - q * p, parts = [];
   if (l.bf < 0) parts.push(`หักยอดเบิกเกินรอบก่อน ${fmt(-l.bf)}`);
@@ -1004,7 +1008,7 @@ async function roundView(id){
   S.cache.round = {r, lines, moves: d.moves, P, edits: {}, adds: []};
   const editable = r.status === 'submitted' && can('pharm');
   const cnt = k => lines.filter(l => l.final > 0 && catOf(l.g) === k).length;
-  const reqN = lines.filter(l => l.final > 0).length, holdN = lines.filter(l => l.final === 0 && lineTotal(l) > 0).length;
+  const reqN = lines.filter(l => l.final > 0).length, subN = lines.filter(l => holdSub(l, l.final)).length, sysN = lines.filter(l => holdSys(l, l.final)).length;
   const upN = lines.filter(l => l.final > 0 && l.final === l.suggest && lineCarry(l, l.final) < 0).length;
   const adjN = lines.filter(l => l.adjust !== null && l.adjust !== l.suggest).length;
   const steps = ['submitted','approved','received'], si = steps.indexOf(r.status);
@@ -1026,7 +1030,8 @@ async function roundView(id){
     ${r.note ? `<div class="note" style="margin-top:10px">หมายเหตุ: ${esc(r.note)}</div>` : ''}
     <div class="stats">
       <div class="stat"><b>${reqN}</b><span>รายการที่เบิก</span></div>
-      <div class="stat"><b>${holdN}</b><span>ยังไม่เบิก (ยกไป)</span></div>
+      <div class="stat"><b>${sysN}</b><span>ระบบยังไม่เบิก (ไม่ถึง 60%)</span></div>
+      <div class="stat"><b>${subN}</b><span>Substock แก้เป็นไม่เบิก</span></div>
       <div class="stat"><b>${upN}</b><span>ปัดขึ้น</span></div>
     </div>
     ${P.length ? `<div class="sub">แสดงยอดใช้ย้อนหลัง ${P.length} สัปดาห์ + สัปดาห์นี้ เพื่อประกอบการพิจารณา</div>` : '<div class="note warn">ยังไม่มียอดใช้ย้อนหลังของห้องนี้ — นำเข้าได้จากปุ่มสร้างรอบเบิก → "นำเข้าเป็นยอดใช้ย้อนหลัง"</div>'}
@@ -1039,7 +1044,7 @@ async function roundView(id){
   </div>
   <div class="card" style="padding:0">
     <div class="row" style="padding:12px">
-      <div class="seg" id="lf"><button class="on" data-f="req">ที่เบิก (${reqN})</button><button data-f="hold">ยังไม่เบิก (${holdN})</button>${adjN ? `<button data-f="adj">แก้ยอด (${adjN})</button>` : ''}<button data-f="all">ทั้งหมด (${lines.length})</button></div>
+      <div class="seg" id="lf"><button class="on" data-f="req">ที่เบิก (${reqN})</button><button data-f="hsys">ระบบยังไม่เบิก (${sysN})</button><button data-f="hsub">Substock ไม่เบิก (${subN})</button>${adjN ? `<button data-f="adj">แก้ยอด (${adjN})</button>` : ''}<button data-f="all">ทั้งหมด (${lines.length})</button></div>
       ${CATS.filter(c => lines.some(l => catOf(l.g) === c.key)).length > 1 ? `<div class="seg" id="lc"><button class="on" data-c="">ทุกหมวด</button>${CATS.filter(c => lines.some(l => catOf(l.g) === c.key)).map(c => `<button data-c="${c.key}">${c.short} (${cnt(c.key)})</button>`).join('')}</div>` : ''}
       <input type="search" id="lq" placeholder="ค้นหารหัส/ชื่อยา" class="grow">
     </div>
@@ -1068,7 +1073,8 @@ function bindRound(editable){
     const list = st.lines.filter(l => {
       const v = curQty(st, l);
       if (f === 'req' && !(v > 0) && st.edits[l.code] === undefined) return false;
-      if (f === 'hold' && !(v === 0 && lineTotal(l) > 0)) return false;
+      if (f === 'hsys' && !holdSys(l, v)) return false;
+      if (f === 'hsub' && !holdSub(l, v)) return false;
       if (f === 'adj' && !(l.adjust !== null && l.adjust !== l.suggest) && st.edits[l.code] === undefined) return false;
       if (src && catOf(l.g) !== src) return false;
       return !q || l.code.includes(q) || l.g.name.toUpperCase().includes(q);
@@ -1136,19 +1142,21 @@ function bindRound(editable){
 }
 function exportRound(){
   const st = S.cache.round, {r, lines, P} = st;
-  exportXlsx(`รอบเบิก_${r.room}_${r.id}.xlsx`, [['รหัส','รายการ', ...P.map(p => p.label), 'สัปดาห์นี้', 'เฉลี่ย/สัปดาห์', 'ยกมา', 'เบิกฉุกเฉิน', 'ส่งคืน', 'รวมต้องเบิก', 'Min', 'Max', 'คงเหลือ', 'หน่วยคลัง', 'หน่วยจ่าย/หน่วยคลัง', 'ระบบคำนวณ (หน่วยห้องยา)', 'จำนวนเบิก (หน่วยห้องยา)', 'หน่วยห้องยา', 'เท่ากับ (หน่วยคลัง)', 'ยกไป', 'หมายเหตุ'],
-    ...lines.map(l => { const q = curQty(st, l); return [l.code, l.g.name, ...l.hv, l.usage, Math.round(l.avg * 100) / 100, l.bf, l.emerg, l.ret, lineTotal(l), l.smin ?? '', l.smax ?? '', l.sbal ?? '', l.g.unit, l.g.pack, l.suggest * (l.g.pack || 1), q * (l.g.pack || 1), uomOf(l.g), q, lineCf(st, l, q), lineNote(l, q)]; })]);
+  exportXlsx(`รอบเบิก_${r.room}_${r.id}.xlsx`, [['รหัส','รายการ', ...P.map(p => p.label), 'สัปดาห์นี้', 'เฉลี่ย/สัปดาห์', 'ยกมา', 'เบิกฉุกเฉิน', 'ส่งคืน', 'รวมต้องเบิก', 'Min', 'Max', 'คงเหลือ', 'หน่วยคลัง', 'หน่วยจ่าย/หน่วยคลัง', 'ระบบคำนวณ (หน่วยห้องยา)', 'จำนวนเบิก (หน่วยห้องยา)', 'หน่วยห้องยา', 'เท่ากับ (หน่วยคลัง)', 'ยกไป', 'สถานะ', 'หมายเหตุ'],
+    ...lines.map(l => { const q = curQty(st, l); return [l.code, l.g.name, ...l.hv, l.usage, Math.round(l.avg * 100) / 100, l.bf, l.emerg, l.ret, lineTotal(l), l.smin ?? '', l.smax ?? '', l.sbal ?? '', l.g.unit, l.g.pack, l.suggest * (l.g.pack || 1), q * (l.g.pack || 1), uomOf(l.g), q, lineCf(st, l, q), holdTxt(l, q), lineNote(l, q)]; })]);
 }
 function printModal(){
   const st = S.cache.round, r = st.r;
   const all = st.lines.map(l => ({...l, q: curQty(st, l)}));
-  const items = all.filter(l => l.q > 0), hold = all.filter(l => l.q === 0 && lineTotal(l) > 0);
+  const items = all.filter(l => l.q > 0), hsys = all.filter(l => holdSys(l, l.q)), hsub = all.filter(l => holdSub(l, l.q));
   items.sort((a, b) => a.code.localeCompare(b.code));
   const m = modal(`<h2>พิมพ์ใบเบิก — รอบ #${r.id}</h2>
     ${r.status === 'submitted' ? '<div class="note warn" style="margin-bottom:10px">รอบนี้ยังไม่อนุมัติ ใบเบิกจะมีคำว่า "ฉบับร่าง"</div>' : ''}
     <div class="sub" style="margin-bottom:4px">แยกพิมพ์หมวดละใบ</div>
     ${CATS.map(c => { const n = items.filter(l => catOf(l.g) === c.key).length; return `<label class="row" style="padding:6px 0"><input type="checkbox" value="${c.key}" ${n ? 'checked' : 'disabled'}> ${c.title} <span class="sub">(${n} รายการ)</span></label>`; }).join('')}
-    <label class="row" style="padding:6px 0"><input type="checkbox" value="hold" ${hold.length ? '' : 'disabled'}> รายการยังไม่เบิก (ยกยอดไปรอบหน้า) <span class="sub">(${hold.length} รายการ)</span></label>
+    <div class="sub" style="margin:8px 0 4px">รายงานรายการที่ไม่ได้เบิก (ยอดยกไปรอบหน้า)</div>
+    <label class="row" style="padding:6px 0"><input type="checkbox" value="hsub" ${hsub.length ? '' : 'disabled'}> Substock แก้เป็นไม่เบิก <span class="sub">(${hsub.length} รายการ)</span></label>
+    <label class="row" style="padding:6px 0"><input type="checkbox" value="hsys" ${hsys.length ? '' : 'disabled'}> ระบบยังไม่เบิก (เศษไม่ถึง 60%) <span class="sub">(${hsys.length} รายการ)</span></label>
     <div class="row end" style="margin-top:12px"><button class="btn" id="pc">ยกเลิก</button><button class="btn pri" id="pp">พิมพ์</button></div>`);
   $('#pc', m).onclick = () => m.close();
   $('#pp', m).onclick = () => {
@@ -1160,10 +1168,13 @@ function printModal(){
       <div>หน่วยงานที่ขอเบิก: <b>${esc(roomName(r.room))}</b> ${HOSPITAL}</div><div>วันที่: <b>${thDate(r.req_date)}</b> · ยอดจ่าย ${thDate(r.period_start)}–${thDate(r.period_end)}</div></div>`;
     const sig = `<div class="sig"><div>ผู้เบิก<br>${esc(who(r.created_by))}</div><div>หัวหน้าแผนก</div><div>ผู้จ่ายของ</div><div>ผู้รับของ</div><div>ผู้อนุมัติ<br>${r.approved_by ? esc(who(r.approved_by)) : ''}</div></div>`;
     $('#print').innerHTML = keys.map(k => {
-      if (k === 'hold') return `<section class="pf">${head('รายการยังไม่เบิก (ยกยอดไปรอบหน้า)', 'ข้อมูลประกอบใบเบิก', `FS${r.id}-HOLD`)}
-        <table><thead><tr><th style="width:36px">No</th><th style="width:90px">รหัสสินค้า</th><th>รายละเอียด</th><th style="width:70px">ยอดยกไป</th><th style="width:90px">หน่วยนับ</th><th>หมายเหตุ</th></tr></thead>
-        <tbody>${hold.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.g.name)}</td><td class="n">${fmt(lineTotal(l))}</td><td>${esc(uomOf(l.g))}</td><td class="nt">${esc(lineNote(l, 0))}</td></tr>`).join('')}</tbody></table>
+      if (k === 'hsub' || k === 'hsys'){
+        const hold = k === 'hsub' ? hsub : hsys, title = k === 'hsub' ? 'รายการที่ Substock แก้เป็นไม่เบิก' : 'รายการที่ระบบยังไม่เบิก (เศษไม่ถึง 60%)';
+        return `<section class="pf">${head(title, 'ข้อมูลประกอบใบเบิก', `FS${r.id}-${k === 'hsub' ? 'SUB' : 'HOLD'}`)}
+        <table><thead><tr><th style="width:36px">No</th><th style="width:90px">รหัสสินค้า</th><th>รายละเอียด</th>${k === 'hsub' ? '<th style="width:80px">ระบบคำนวณ</th>' : ''}<th style="width:70px">ยอดยกไป</th><th style="width:90px">หน่วยนับ</th><th>หมายเหตุ</th></tr></thead>
+        <tbody>${hold.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.g.name)}</td>${k === 'hsub' ? `<td class="n">${fmt(l.suggest * (l.g.pack || 1))}</td>` : ''}<td class="n">${fmt(lineTotal(l))}</td><td>${esc(uomOf(l.g))}</td><td class="nt">${esc(lineNote(l, 0))}</td></tr>`).join('')}</tbody></table>
         <div class="ft"><span>ระบบเบิกยาห้องยา · รอบ #${r.id} · ${hold.length} รายการ</span><span>พิมพ์ ${thDateTime(new Date())}</span></div></section>`;
+      }
       const c = CATS.find(x => x.key === k), list = items.filter(l => catOf(l.g) === k);
       return `<section class="pf">${head(c.title, 'เภสัชกรรม (คลังยา/เวชภัณฑ์)', `FS${r.id}-${CATS.indexOf(c) + 1}`)}
       <table><thead><tr><th style="width:36px">No</th><th style="width:90px">รหัสสินค้า</th><th>รายละเอียด</th><th style="width:60px">จำนวน</th><th style="width:70px">หน่วยนับ</th><th style="width:95px">เท่ากับ</th><th style="width:55px">จ่ายจริง</th><th style="width:30%">หมายเหตุ</th></tr></thead>
