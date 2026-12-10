@@ -821,7 +821,7 @@ async function newRoundView(roomHint){
     <div class="sub">เลือกได้หลายไฟล์พร้อมกัน ระบบดูชื่อ Store ในไฟล์แล้วจับเข้าห้องให้เอง · ใช้รายงาน <b>Dispensing Summary (All Store)</b></div>
     <div class="row" style="margin-top:12px">
       <div class="seg" id="nm"><button class="on" data-m="round">สร้างรอบเบิก</button><button data-m="hist">นำเข้าเป็นยอดใช้ย้อนหลัง (ไม่สร้างรอบเบิก)</button></div>
-      <label class="row" style="font-size:14px"><input type="checkbox" id="nsup"> รวมเวชภัณฑ์ (MEDSUPPLY)</label>
+      <label class="row" style="font-size:14px"><input type="checkbox" id="nsup" checked> รวมเวชภัณฑ์ (MEDSUPPLY) <span class="sub">— เอาติ๊กออกถ้ารอบนี้เบิกเวชภัณฑ์ไปแล้ว (เลือกก่อนอัปโหลดไฟล์)</span></label>
     </div>
     <div class="drop" id="dz"><input type="file" id="nf" multiple accept=".xls,.xlsx,.csv"><div><b>ลากไฟล์มาวางที่นี่</b> หรือ <u>กดเลือกไฟล์</u></div><div class="sub">.xls / .xlsx จาก Centrix · ห้องละไฟล์ หรือไฟล์เดียวหลายห้องก็ได้</div></div>
     <div class="row" style="margin-top:10px" id="nrdw"><label class="f">วันที่เบิก (บนใบเบิก) <span class="sub">วว/ดด/ปปปป พ.ศ.</span>${dateBox('id="rd"', isoDate(new Date()), 150)}</label></div>
@@ -860,6 +860,7 @@ function bindNewRound(){
     await drawEntries();
   };
   $('#nf').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+  $('#nsup').onchange = () => { if (st.entries.length){ st.entries = []; st.errs = []; drawEntries(); toast('เปลี่ยนการรวมเวชภัณฑ์แล้ว — เลือกไฟล์ใหม่อีกครั้ง'); } };
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); addFiles([...e.dataTransfer.files]); });
@@ -1001,7 +1002,6 @@ async function roundView(id){
     ${r.note ? `<div class="note" style="margin-top:10px">หมายเหตุ: ${esc(r.note)}</div>` : ''}
     <div class="stats">
       <div class="stat"><b>${reqN}</b><span>รายการที่เบิก</span></div>
-      ${FORMS.map(f => `<div class="stat"><b>${cnt(f.key)}</b><span>ใบ${f.short}</span></div>`).join('')}
       <div class="stat"><b>${holdN}</b><span>ยังไม่เบิก (ยกไป)</span></div>
       <div class="stat"><b>${upN}</b><span>ปัดขึ้น</span></div>
     </div>
@@ -1016,13 +1016,12 @@ async function roundView(id){
   <div class="card" style="padding:0">
     <div class="row" style="padding:12px">
       <div class="seg" id="lf"><button class="on" data-f="req">ที่เบิก (${reqN})</button><button data-f="hold">ยังไม่เบิก (${holdN})</button>${adjN ? `<button data-f="adj">แก้ยอด (${adjN})</button>` : ''}<button data-f="all">ทั้งหมด (${lines.length})</button></div>
-      <select id="lsrc"><option value="">ทุกใบเบิก</option>${FORMS.map(f => `<option value="${f.key}">${f.short}</option>`).join('')}</select>
       <input type="search" id="lq" placeholder="ค้นหารหัส/ชื่อยา" class="grow">
     </div>
     ${editable ? `<div class="row" style="padding:0 12px 12px;align-items:flex-end"><div class="grow" style="min-width:240px">${drugPicker('ap2','เพิ่มยาที่ไม่อยู่ในรอบ…')}</div><input type="number" id="aq" placeholder="จำนวน (หน่วยห้องยา)" min="0" step="any" style="width:170px"><button class="btn" id="aadd">เพิ่ม</button></div>` : ''}
     <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t rv">
       <thead>
-        <tr class="grp"><th class="stk c1 g0" rowspan="2">รหัส</th><th class="stk c2 g0" rowspan="2">รายการ</th><th colspan="${P.length + 2}" class="g1">ยอดใช้รายสัปดาห์ <span>(หน่วยห้องยา)</span></th><th colspan="3" class="g2">ข้อมูลห้อง</th><th colspan="5" class="g3">คำนวณยอดเบิก</th><th colspan="2" class="g4">เบิกรอบนี้</th><th rowspan="2" class="g5">ใบเบิก</th><th rowspan="2" class="g5 nh">หมายเหตุ</th></tr>
+        <tr class="grp"><th class="stk c1 g0" rowspan="2">รหัส</th><th class="stk c2 g0" rowspan="2">รายการ</th><th colspan="${P.length + 2}" class="g1">ยอดใช้รายสัปดาห์ <span>(หน่วยห้องยา)</span></th><th colspan="3" class="g2">ข้อมูลห้อง</th><th colspan="5" class="g3">คำนวณยอดเบิก</th><th colspan="2" class="g4">เบิกรอบนี้</th><th rowspan="2" class="g5 nh">หมายเหตุ</th></tr>
         <tr class="sub2">${P.map(p => `<th class="n wk">${p.head}</th>`).join('')}<th class="n wk cur">สัปดาห์นี้<small>${thDate(r.period_start)}<br>ถึง ${thDate(r.period_end)}</small></th><th class="n sep">เฉลี่ย<small>ต่อสัปดาห์</small></th><th class="n mm">Min</th><th class="n mm">Max</th><th class="n mm sep">คงเหลือ</th><th class="n">ยกมา</th><th class="n">ฉุกเฉิน<small>/ คืน</small></th><th class="n">รวม<small>ต้องเบิก</small></th><th>หน่วยคลัง</th><th class="n sep">ระบบ<small>คำนวณ</small></th><th class="n qh">จำนวนเบิก<small>หน่วยห้องยา</small></th><th class="n sep">ยกไป<small>รอบหน้า</small></th></tr>
       </thead>
       <tbody id="lb"></tbody></table></div>
@@ -1040,7 +1039,7 @@ function bindRound(editable){
   let f = 'req';
   const cfCell = (l, q) => { const cf = lineCf(st, l, q); return cf === 0 ? '<span class="sub">0</span>' : cf > 0 ? `<span class="chip st-submitted">${fmt(cf)}</span>` : `<span class="chip st-approved">${fmt(cf)}</span>`; };
   const draw = () => {
-    const q = $('#lq').value.trim().toUpperCase(), src = $('#lsrc').value;
+    const q = $('#lq').value.trim().toUpperCase(), src = '';
     const list = st.lines.filter(l => {
       const v = curQty(st, l);
       if (f === 'req' && !(v > 0) && st.edits[l.code] === undefined) return false;
@@ -1062,12 +1061,12 @@ function bindRound(editable){
       <td class="un2">${esc(l.g.unit || '')}<small>× ${fmt(l.g.pack)}</small></td>
       <td class="n sep calc">${fmt(l.suggest * (l.g.pack || 1))}</td>
       <td class="n qc"><div class="qrow">${editable ? `<input class="q ${ed ? 'chg' : ''}" type="number" min="0" step="${l.g.pack || 1}" value="${v * (l.g.pack || 1)}" data-c="${esc(l.code)}">` : `<b class="qv">${fmt(v * (l.g.pack || 1))}</b>`}<span class="u">${esc(uomOf(l.g))}</span></div><small data-eq="${esc(l.code)}">= ${fmt(v)} × ${esc(l.g.unit || '')}</small></td>
-      <td class="n sep" data-cf="${esc(l.code)}">${cfCell(l, v)}</td><td>${srcChips(l.g)}</td>
+      <td class="n sep" data-cf="${esc(l.code)}">${cfCell(l, v)}</td>
       <td class="note-c" data-note="${esc(l.code)}">${esc(lineNote(l, v))}</td></tr>`;
-    }).join('') : `<tr><td colspan="${17 + st.P.length}" class="empty">ไม่มีรายการ</td></tr>`;
+    }).join('') : `<tr><td colspan="${16 + st.P.length}" class="empty">ไม่มีรายการ</td></tr>`;
   };
   $$('#lf button').forEach(b => b.onclick = () => { f = b.dataset.f; $$('#lf button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
-  $('#lq').oninput = draw; $('#lsrc').onchange = draw; draw();
+  $('#lq').oninput = draw; draw();
   if (editable){
     const dirty = () => { const n = Object.keys(st.edits).length + st.adds.length; $('#sv').disabled = !n; $('#sv').textContent = n ? `บันทึกการแก้ไข (${n})` : 'บันทึกการแก้ไข'; };
     $('#lb').addEventListener('input', e => {
@@ -1111,17 +1110,17 @@ function bindRound(editable){
 }
 function exportRound(){
   const st = S.cache.round, {r, lines, P} = st;
-  exportXlsx(`รอบเบิก_${r.room}_${r.id}.xlsx`, [['รหัส','รายการ', ...P.map(p => p.label), 'สัปดาห์นี้', 'เฉลี่ย/สัปดาห์', 'ยกมา', 'เบิกฉุกเฉิน', 'ส่งคืน', 'รวมต้องเบิก', 'Min', 'Max', 'คงเหลือ', 'หน่วยคลัง', 'หน่วยจ่าย/หน่วยคลัง', 'ระบบคำนวณ (หน่วยห้องยา)', 'จำนวนเบิก (หน่วยห้องยา)', 'หน่วยห้องยา', 'เท่ากับ (หน่วยคลัง)', 'ยกไป', 'ใบเบิก', 'หมายเหตุ'],
-    ...lines.map(l => { const q = curQty(st, l); return [l.code, l.g.name, ...l.hv, l.usage, Math.round(l.avg * 100) / 100, l.bf, l.emerg, l.ret, lineTotal(l), l.smin ?? '', l.smax ?? '', l.sbal ?? '', l.g.unit, l.g.pack, l.suggest * (l.g.pack || 1), q * (l.g.pack || 1), uomOf(l.g), q, lineCf(st, l, q), formShort(formOf(l.g)), lineNote(l, q)]; })]);
+  exportXlsx(`รอบเบิก_${r.room}_${r.id}.xlsx`, [['รหัส','รายการ', ...P.map(p => p.label), 'สัปดาห์นี้', 'เฉลี่ย/สัปดาห์', 'ยกมา', 'เบิกฉุกเฉิน', 'ส่งคืน', 'รวมต้องเบิก', 'Min', 'Max', 'คงเหลือ', 'หน่วยคลัง', 'หน่วยจ่าย/หน่วยคลัง', 'ระบบคำนวณ (หน่วยห้องยา)', 'จำนวนเบิก (หน่วยห้องยา)', 'หน่วยห้องยา', 'เท่ากับ (หน่วยคลัง)', 'ยกไป', 'หมายเหตุ'],
+    ...lines.map(l => { const q = curQty(st, l); return [l.code, l.g.name, ...l.hv, l.usage, Math.round(l.avg * 100) / 100, l.bf, l.emerg, l.ret, lineTotal(l), l.smin ?? '', l.smax ?? '', l.sbal ?? '', l.g.unit, l.g.pack, l.suggest * (l.g.pack || 1), q * (l.g.pack || 1), uomOf(l.g), q, lineCf(st, l, q), lineNote(l, q)]; })]);
 }
 function printModal(){
   const st = S.cache.round, r = st.r;
   const all = st.lines.map(l => ({...l, q: curQty(st, l)}));
   const items = all.filter(l => l.q > 0), hold = all.filter(l => l.q === 0 && lineTotal(l) > 0);
-  const by = k => items.filter(l => formOf(l.g) === k);
+  items.sort((a, b) => a.code.localeCompare(b.code));
   const m = modal(`<h2>พิมพ์ใบเบิก — รอบ #${r.id}</h2>
     ${r.status === 'submitted' ? '<div class="note warn" style="margin-bottom:10px">รอบนี้ยังไม่อนุมัติ ใบเบิกจะมีคำว่า "ฉบับร่าง"</div>' : ''}
-    ${FORMS.map(f => `<label class="row" style="padding:6px 0"><input type="checkbox" value="${f.key}" ${by(f.key).length ? 'checked' : 'disabled'}> ใบ${f.short} <span class="sub">(${by(f.key).length} รายการ)</span></label>`).join('')}
+    <label class="row" style="padding:6px 0"><input type="checkbox" value="all" ${items.length ? 'checked' : 'disabled'}> ใบเบิกยา / เวชภัณฑ์ <span class="sub">(รวมทุกรายการ ${items.length} รายการ)</span></label>
     <label class="row" style="padding:6px 0"><input type="checkbox" value="hold" ${hold.length ? '' : 'disabled'}> รายการยังไม่เบิก (ยกยอดไปรอบหน้า) <span class="sub">(${hold.length} รายการ)</span></label>
     <div class="row end" style="margin-top:12px"><button class="btn" id="pc">ยกเลิก</button><button class="btn pri" id="pp">พิมพ์</button></div>`);
   $('#pc', m).onclick = () => m.close();
@@ -1138,8 +1137,8 @@ function printModal(){
         <table><thead><tr><th style="width:36px">No</th><th style="width:90px">รหัสสินค้า</th><th>รายละเอียด</th><th style="width:70px">ยอดยกไป</th><th style="width:90px">หน่วยนับ</th><th>หมายเหตุ</th></tr></thead>
         <tbody>${hold.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.g.name)}</td><td class="n">${fmt(lineTotal(l))}</td><td>${esc(uomOf(l.g))}</td><td class="nt">${esc(lineNote(l, 0))}</td></tr>`).join('')}</tbody></table>
         <div class="ft"><span>ระบบเบิกยาห้องยา · รอบ #${r.id} · ${hold.length} รายการ</span><span>พิมพ์ ${thDateTime(new Date())}</span></div></section>`;
-      const f = FORMS.find(x => x.key === k), list = by(k);
-      return `<section class="pf">${head(f.title, f.from, `FS${r.id}-${k.toUpperCase()}`)}
+      const list = items;
+      return `<section class="pf">${head('ใบเบิกยา / เวชภัณฑ์', 'เภสัชกรรม (คลังยา/เวชภัณฑ์)', `FS${r.id}`)}
       <table><thead><tr><th style="width:36px">No</th><th style="width:90px">รหัสสินค้า</th><th>รายละเอียด</th><th style="width:60px">จำนวน</th><th style="width:70px">หน่วยนับ</th><th style="width:95px">เท่ากับ</th><th style="width:55px">จ่ายจริง</th><th style="width:30%">หมายเหตุ</th></tr></thead>
       <tbody>${list.map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.g.name)}</td><td class="n"><b>${fmt(l.q * (l.g.pack || 1))}</b></td><td>${esc(uomOf(l.g))}</td><td>${fmt(l.q)} × ${esc(l.g.unit || '')}</td><td></td><td class="nt">${esc(lineNote(l, l.q))}</td></tr>`).join('')}</tbody></table>
       ${sig}<div class="ft"><span>ระบบเบิกยาห้องยา · รอบ #${r.id} · ${list.length} รายการ</span><span>พิมพ์ ${thDateTime(new Date())}</span></div></section>`;
