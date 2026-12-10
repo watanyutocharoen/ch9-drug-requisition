@@ -167,7 +167,7 @@ async function getRound(_me: Me, req: any) {
   const r = await sql`select * from fs_rounds where id=${id}`;
   if (!r.length) fail('not_found');
   const lines = await sql`select l.code, l.bf::float8 bf, l.emerg::float8 emerg, l.ret::float8 ret, l.usage::float8 usage,
-                          l.suggest::float8 suggest, l.adjust::float8 adjust, l.cf::float8 cf,
+                          l.suggest::float8 suggest, l.adjust::float8 adjust, l.cf::float8 cf, l.issued::float8 issued,
                           f.min_qty::float8 smin, f.qty::float8 smax, b.qty::float8 sbal
                           from fs_round_lines l
                           left join fs_fixed f on f.room=${r[0].room} and f.code=l.code
@@ -176,7 +176,15 @@ async function getRound(_me: Me, req: any) {
   const moves = await sql`select id, code, kind, qty::float8 qty, note, created_by, created_at from fs_moves where round_id=${id} order by created_at`;
   const rd = r[0], ps = ymd(rd.period_start), pe = ymd(rd.period_end);
   const hist = await history(rd.room, ps, 3, ps && pe ? [ps, pe] : null);
-  return { ok: true, round: rd, lines, moves, hist };
+  // เบิกครั้งก่อนของแต่ละรายการ (รอบที่อนุมัติแล้วล่าสุดก่อนรอบนี้ ห้องเดียวกัน)
+  const prev = await sql`select distinct on (l.code) l.code, r.id round_id, r.req_date,
+                           coalesce(l.adjust, l.suggest)::float8 qty, l.issued::float8 issued
+                         from fs_round_lines l join fs_rounds r on r.id=l.round_id
+                         where r.room=${rd.room} and r.id < ${id} and r.status in ('approved','received')
+                           and l.code in (select code from fs_round_lines where round_id=${id})
+                           and (coalesce(l.adjust, l.suggest) > 0 or l.issued is not null)
+                         order by l.code, r.id desc`;
+  return { ok: true, round: rd, lines, moves, hist, prev };
 }
 
 async function staffList(me: Me) {
@@ -370,6 +378,23 @@ async function approve(me: Me, req: any) {
   });
 }
 
+// บันทึกยอดที่คลังจ่ายจริง (หน่วยห้องยา) หลังอนุมัติ — {code: qty|null} · ไม่กระทบยอดยกไป
+async function setIssued(me: Me, req: any) {
+  need(me, 'pharm');
+  const id = num(req.id), ch = req.changes || {};
+  return await sql.begin(async (q: any) => {
+    const r = await lockRound(q, id);
+    if (r.status !== 'approved' && r.status !== 'received') fail('bad_status');
+    let n = 0;
+    for (const k of Object.keys(ch)) {
+      const v = ch[k] === null || ch[k] === '' ? null : Math.max(0, num(ch[k]));
+      const u = await q`update fs_round_lines set issued=${v} where round_id=${id} and code=${code(k)}`;
+      n += u.count;
+    }
+    if (n) await log(q, me, 'setIssued', { id, n });
+    return { ok: true, n };
+  });
+}
 async function receive(me: Me, req: any) {
   const id = num(req.id);
   return await sql.begin(async (q: any) => {
@@ -582,7 +607,7 @@ async function setSkip(me: Me, req: any) {
 
 const ACTIONS: Record<string, (me: Me, req: any) => Promise<unknown>> = {
   boot, roomData, round: getRound, staffList, usageReport, stockList,
-  createRound, saveAdjust, approve, receive, cancelRound, addMove, delMove,
+  createRound, saveAdjust, approve, setIssued, receive, cancelRound, addMove, delMove,
   importUsage, deleteUsage,
   importDrugs, setDrug, setRole, setRoom,
   importCarry, setCarry, clearCarry, importStock, clearStock, setSkip,
