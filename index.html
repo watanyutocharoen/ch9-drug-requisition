@@ -187,6 +187,8 @@ table.rv td.calc{color:#7a86a3}
 table.rv .dash{color:#c3cad9}
 table.rv th.qh{min-width:160px}
 table.rv td.qc .qrow{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+table.rv td.qc label.nrq{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#5b6680;margin-top:4px;cursor:pointer;white-space:nowrap}
+table.rv td.qc label.nrq input{margin:0}
 table.rv td.qc input.q{width:100px;font-weight:600;font-size:15px;padding:6px 8px;border-radius:8px}
 table.rv td.qc .qv{font-size:15px}
 table.rv td.qc .u{font-size:12px;color:#5f6b88;font-weight:500;min-width:58px;text-align:left}
@@ -1111,7 +1113,7 @@ function bindRound(editable){
       <td class="n tot">${fmt(lineTotal(l))}</td>
       <td class="un2">${esc(l.g.unit || '')}<small>× ${fmt(l.g.pack)}</small></td>
       <td class="n sep calc">${fmt(l.suggest * (l.g.pack || 1))}</td>
-      <td class="n qc"><div class="qrow">${editable ? `<input class="q ${ed ? 'chg' : ''}" type="number" min="0" step="${l.g.pack || 1}" value="${v * (l.g.pack || 1)}" data-c="${esc(l.code)}">` : `<b class="qv">${fmt(v * (l.g.pack || 1))}</b>`}<span class="u">${esc(uomOf(l.g))}</span></div><small data-eq="${esc(l.code)}">= ${fmt(v)} × ${esc(l.g.unit || '')}</small></td>
+      <td class="n qc"><div class="qrow">${editable ? `<input class="q ${ed ? 'chg' : ''}" type="number" min="0" step="${l.g.pack || 1}" value="${v * (l.g.pack || 1)}" data-c="${esc(l.code)}">` : `<b class="qv">${fmt(v * (l.g.pack || 1))}</b>`}<span class="u">${esc(uomOf(l.g))}</span></div>${editable ? `<label class="nrq"><input type="checkbox" data-nr="${esc(l.code)}" ${v === 0 ? 'checked' : ''}> ไม่เบิก</label>` : ''}<small data-eq="${esc(l.code)}">= ${fmt(v)} × ${esc(l.g.unit || '')}</small></td>
       <td class="n">${issCell(st, l, v)}</td>
       <td class="n sep" data-cf="${esc(l.code)}">${cfCell(l, v)}</td>
       <td class="note-c" data-note="${esc(l.code)}">${esc(lineNote(l, v))}</td></tr>`;
@@ -1144,7 +1146,16 @@ function bindRound(editable){
       const q = v === null ? l.suggest : v;
       const cc = $(`td[data-cf="${CSS.escape(l.code)}"]`); if (cc) cc.innerHTML = cfCell(l, q);
       const nc = $(`td[data-note="${CSS.escape(l.code)}"]`); if (nc) nc.textContent = lineNote(l, q);
-      const eq = $(`div[data-eq="${CSS.escape(l.code)}"]`); if (eq) eq.textContent = `= ${fmt(q)} × ${l.g.unit || ''}`;
+      const eq = $(`[data-eq="${CSS.escape(l.code)}"]`); if (eq) eq.textContent = `= ${fmt(q)} × ${l.g.unit || ''}`;
+      const nr = $(`input[data-nr="${CSS.escape(l.code)}"]`); if (nr) nr.checked = q === 0;
+    });
+    // ติ๊ก "ไม่เบิก" = 0 · เอาติ๊กออก = กลับไปยอดที่ระบบคำนวณ (ถ้าระบบไม่เบิกเพราะไม่ถึง 60% จะเบิกขั้นต่ำ 1 หน่วยคลัง)
+    $('#lb').addEventListener('change', e => {
+      const c = e.target.closest('input[data-nr]'); if (!c) return;
+      const l = st.lines.find(x => x.code === c.dataset.nr), pk = l.g.pack || 1;
+      const q = c.checked ? 0 : (l.suggest > 0 ? l.suggest : Math.max(1, Math.ceil(lineTotal(l) / pk - 1e-9)));
+      const i = $(`input.q[data-c="${CSS.escape(l.code)}"]`); if (!i) return;
+      i.value = q * pk; i.dispatchEvent(new Event('input', {bubbles: true}));
     });
     $('#lb').addEventListener('change', e => {
       const i = e.target.closest('input.q'); if (!i || i.value === '') return;
