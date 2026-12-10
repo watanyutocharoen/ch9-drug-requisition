@@ -1223,7 +1223,7 @@ var d;try{d=JSON.parse(s)}catch(e){alert('ข้อมูลไม่ถูก�
 if(!d||d.app!=='ch9-drugreq'||!d.items){alert('ข้อมูลไม่ใช่ของระบบเบิกยาห้องยา');return}
 var hdr=document.querySelector('table thead input[type=checkbox]');if(hdr){if(!hdr.checked)hdr.click();hdr.click()}
 var have={};t.rows().nodes().toArray().forEach(function(tr){have[tr.querySelectorAll('td')[2].innerText.trim()]=1});
-var ok=0,miss=[],badU=[],n=0;
+var ok=0,miss=[],badU=[],n=0,want={};
 for(var k=0;k<d.items.length;k++){var it=d.items[k];if(!have[it.c]){miss.push(it.c);continue}
 t.search(it.c).draw();var tr=null;document.querySelectorAll('table tbody tr').forEach(function(r){var td=r.querySelectorAll('td');if(td[2]&&td[2].innerText.trim()===it.c)tr=r});
 if(!tr){miss.push(it.c);continue}
@@ -1233,12 +1233,14 @@ if(!o){badU.push(it.c+' ('+it.u+')');continue}
 var cb=tr.querySelector('input[type=checkbox]');if(!cb.checked)cb.click();
 $(sel).val(o.value).trigger('change');
 var q=tr.querySelector('input[name="quantity[]"]');q.value=it.q;q.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true}));q.dispatchEvent(new Event('change',{bubbles:true}));
-var c=tr.querySelector('textarea');if(c){c.value=it.n||''}ok++;
+var c=tr.querySelector('textarea');if(c){c.value=it.n||''}want[it.c]=it;ok++;
 if(++n%15===0){document.title='เติมใบเบิก '+ok+'/'+d.items.length;await new Promise(function(r){setTimeout(r,0)})}}
+await new Promise(function(r){setTimeout(r,800)});
+var chg=[];t.rows().nodes().toArray().forEach(function(tr){var td=tr.querySelectorAll('td'),c=td[2]&&td[2].innerText.trim(),it=want[c];if(!it)return;var q=tr.querySelector('input[name="quantity[]"]'),cb=tr.querySelector('input[type=checkbox]');if(!q||Number(q.value)!==Number(it.q)||!cb.checked)chg.push(c+' ต้องการ '+it.q+' ได้ '+(q?q.value||0:'-')+(cb.checked?'':' (ไม่ได้ติ๊ก)'))});
 t.search('').draw();
 var ds=document.getElementById('description');if(ds&&d.desc)ds.value=d.desc;
 document.title='Medical Requisition Issue';
-alert('กรอกแล้ว '+ok+' จาก '+d.items.length+' รายการ'+(miss.length?'\\n\\nไม่พบใน Mid app '+miss.length+' รายการ (ต้องคีย์เอง/แจ้งเพิ่มรายการ):\\n'+miss.join(', '):'')+(badU.length?'\\n\\nหน่วยไม่ตรง ไม่ได้กรอก '+badU.length+' รายการ:\\n'+badU.join(', '):'')+'\\n\\nตรวจสอบแล้วกด Submit เอง')
+alert('กรอกแล้ว '+ok+' จาก '+d.items.length+' รายการ'+(miss.length?'\\n\\nไม่พบใน Mid app '+miss.length+' รายการ (ต้องคีย์เอง/แจ้งเพิ่มรายการ):\\n'+miss.join(', '):'')+(badU.length?'\\n\\nหน่วยไม่ตรง ไม่ได้กรอก '+badU.length+' รายการ:\\n'+badU.join(', '):'')+(chg.length?'\\n\\n⚠ Mid app เปลี่ยนจำนวน '+chg.length+' รายการ (อาจเกินยอดคงเหลือในคลัง) ตรวจก่อน Submit:\\n'+chg.join('\\n'):'')+'\\n\\nตรวจสอบแล้วกด Submit เอง')
 }catch(e){alert('เกิดข้อผิดพลาด: '+e.message)}})();`;
 function midView(){
   if (!can('pharm')) return ['<div class="card">เฉพาะเจ้าหน้าที่ Substock และผู้ดูแลระบบ</div>'];
