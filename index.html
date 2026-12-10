@@ -1012,7 +1012,7 @@ async function roundView(id){
     return {...l, g, final, hv, avg: weeks.reduce((a,b) => a + b, 0) / weeks.length, prev: PV.get(l.code) || null};
   }).sort((a,b) => a.code.localeCompare(b.code));
   const issEdit = (r.status === 'approved' || r.status === 'received') && can('pharm');
-  // ยาในไฟล์ยอดจ่ายที่เป็นรายการสั่งซื้อนอกรอบ (By case) — แสดงให้รู้ ไม่ได้เบิกในรอบนี้
+  // ยาในไฟล์ยอดจ่ายที่เป็นรายการเบิกนอกรอบ/สั่งซื้อ (By case) — แสดงให้รู้ ไม่ได้เบิกในรอบนี้
   const bycase = (d.bycase || []).map(b => ({code: b.code, qty: b.qty, g: drug(b.code)})).filter(b => inKind(r.kind, catOf(b.g))).sort((a, b) => a.code.localeCompare(b.code));
   S.cache.round = {r, lines, moves: d.moves, P, edits: {}, adds: [], iss: {}, issEdit, bycase};
   const editable = r.status === 'submitted' && can('pharm');
@@ -1042,7 +1042,7 @@ async function roundView(id){
       <div class="stat"><b>${reqN}</b><span>รายการที่เบิก</span></div>
       <div class="stat"><b>${sysN}</b><span>ระบบยังไม่เบิก (ไม่ถึง 60%)</span></div>
       <div class="stat"><b>${subN}</b><span>Substock แก้เป็นไม่เบิก</span></div>
-      ${bycase.length ? `<div class="stat"><b>${bycase.length}</b><span>สั่งซื้อนอกรอบ (By case)</span></div>` : ''}
+      ${bycase.length ? `<div class="stat"><b>${bycase.length}</b><span>เบิกนอกรอบ/สั่งซื้อ (By case)</span></div>` : ''}
       <div class="stat"><b>${upN}</b><span>ปัดขึ้น</span></div>
     </div>
     ${P.length ? `<div class="sub">แสดงยอดใช้ย้อนหลัง ${P.length} สัปดาห์ + สัปดาห์นี้ เพื่อประกอบการพิจารณา</div>` : '<div class="note warn">ยังไม่มียอดใช้ย้อนหลังของห้องนี้ — นำเข้าได้จากปุ่มสร้างรอบเบิก → "นำเข้าเป็นยอดใช้ย้อนหลัง"</div>'}
@@ -1056,7 +1056,7 @@ async function roundView(id){
   </div>
   <div class="card" style="padding:0">
     <div class="row" style="padding:12px">
-      <div class="seg" id="lf"><button class="on" data-f="req">ที่เบิก (${reqN})</button><button data-f="hsys">ระบบยังไม่เบิก (${sysN})</button><button data-f="hsub">Substock ไม่เบิก (${subN})</button>${adjN ? `<button data-f="adj">แก้ยอด (${adjN})</button>` : ''}${cutN ? `<button data-f="cut">คลังตัด (${cutN})</button>` : ''}${bycase.length ? `<button data-f="bycase">สั่งซื้อนอกรอบ (${bycase.length})</button>` : ''}<button data-f="all">ทั้งหมด (${lines.length + bycase.length})</button></div>
+      <div class="seg" id="lf"><button class="on" data-f="req">ที่เบิก (${reqN})</button><button data-f="hsys">ระบบยังไม่เบิก (${sysN})</button><button data-f="hsub">Substock ไม่เบิก (${subN})</button>${adjN ? `<button data-f="adj">แก้ยอด (${adjN})</button>` : ''}${cutN ? `<button data-f="cut">คลังตัด (${cutN})</button>` : ''}${bycase.length ? `<button data-f="bycase">เบิกนอกรอบ/สั่งซื้อ (${bycase.length})</button>` : ''}<button data-f="all">ทั้งหมด (${lines.length + bycase.length})</button></div>
       ${CATS.filter(c => lines.some(l => catOf(l.g) === c.key)).length > 1 ? `<div class="seg" id="lc"><button class="on" data-c="">ทุกหมวด</button>${CATS.filter(c => lines.some(l => catOf(l.g) === c.key)).map(c => `<button data-c="${c.key}">${c.short} (${cnt(c.key)})</button>`).join('')}</div>` : ''}
       <input type="search" id="lq" placeholder="ค้นหารหัส/ชื่อยา" class="grow">
     </div>
@@ -1107,8 +1107,8 @@ function bindRound(editable){
       return !q || l.code.includes(q) || l.g.name.toUpperCase().includes(q);
     });
     const bcl = f === 'bycase' || f === 'all' ? st.bycase.filter(b => (!src || catOf(b.g) === src) && (!q || b.code.includes(q) || b.g.name.toUpperCase().includes(q))) : [];
-    const bcRows = bcl.map(b => `<tr class="bcr"><td class="stk c1"><span class="cd">${esc(b.code)}</span></td><td class="stk c2 nmc"><div class="nm">${esc(b.g.name)}</div><span class="chip tam">สั่งซื้อนอกรอบ (By case)</span></td>
-      <td colspan="${st.P.length}"></td><td class="n wk cur">${fmt(b.qty)}</td><td colspan="15" class="sub">ไม่ได้เบิกในรอบนี้ — ${esc(uomOf(b.g))} · อยู่ในรายการสั่งซื้อนอกรอบ</td></tr>`).join('');
+    const bcRows = bcl.map(b => `<tr class="bcr"><td class="stk c1"><span class="cd">${esc(b.code)}</span></td><td class="stk c2 nmc"><div class="nm">${esc(b.g.name)}</div><span class="chip tam">เบิกนอกรอบ/สั่งซื้อ (By case)</span></td>
+      <td colspan="${st.P.length}"></td><td class="n wk cur">${fmt(b.qty)}</td><td colspan="15" class="sub">ไม่ได้เบิกในรอบนี้ — ${esc(uomOf(b.g))} · อยู่ในรายการเบิกนอกรอบ/สั่งซื้อ</td></tr>`).join('');
     $('#lb').innerHTML = list.length || bcRows ? list.map(l => {
       const v = curQty(st, l), ed = st.edits[l.code] !== undefined || (l.adjust !== null && l.adjust !== l.suggest);
       const mv = v2 => v2 == null ? '<span class="dash">–</span>' : fmt(v2);
@@ -1197,7 +1197,7 @@ function exportRound(){
   const st = S.cache.round, {r, lines, P} = st;
   exportXlsx(`รอบเบิก_${r.room}_${r.id}.xlsx`, [['รหัส','รายการ', ...P.map(p => p.label), 'สัปดาห์นี้', 'เฉลี่ย/สัปดาห์', 'ยกมา', 'เบิกฉุกเฉิน', 'ส่งคืน', 'รวมต้องเบิก', 'Min', 'Max', 'คงเหลือ', 'หน่วยคลัง', 'หน่วยจ่าย/หน่วยคลัง', 'ระบบคำนวณ (หน่วยห้องยา)', 'จำนวนเบิก (หน่วยห้องยา)', 'หน่วยห้องยา', 'เท่ากับ (หน่วยคลัง)', 'ยกไป', 'สถานะ', 'เบิกครั้งก่อน (หน่วยห้องยา)', 'คลังจ่ายจริง (หน่วยห้องยา)', 'หมายเหตุ'],
     ...lines.map(l => { const q = curQty(st, l); return [l.code, l.g.name, ...l.hv, l.usage, Math.round(l.avg * 100) / 100, l.bf, l.emerg, l.ret, lineTotal(l), l.smin ?? '', l.smax ?? '', l.sbal ?? '', l.g.unit, l.g.pack, l.suggest * (l.g.pack || 1), q * (l.g.pack || 1), uomOf(l.g), q, lineCf(st, l, q), holdTxt(l, q), l.prev ? l.prev.qty * (l.g.pack || 1) : '', l.issued ?? '', lineNote(l, q)]; }),
-    ...st.bycase.map(b => [b.code, b.g.name, ...P.map(() => ''), b.qty, ...Array(13).fill(''), uomOf(b.g), '', '', 'สั่งซื้อนอกรอบ (By case)', '', '', 'ไม่ได้เบิกในรอบนี้'])]);
+    ...st.bycase.map(b => [b.code, b.g.name, ...P.map(() => ''), b.qty, ...Array(13).fill(''), uomOf(b.g), '', '', 'เบิกนอกรอบ/สั่งซื้อ (By case)', '', '', 'ไม่ได้เบิกในรอบนี้'])]);
 }
 function printModal(){
   const st = S.cache.round, r = st.r;
