@@ -167,6 +167,12 @@ table.rv td small{display:block;font-size:11.5px;color:#8590aa;font-weight:400;m
 table.rv td small.cutx{color:var(--bad);font-weight:600}
 table.rv input.iss{width:84px}
 table.rv tr.bcr td{background:#fbfaf4;color:#6b7280}
+button.lnk{background:none;border:0;padding:0 2px;color:var(--pri-2);text-decoration:underline;cursor:pointer;font:inherit;font-weight:600}
+.msw{display:inline-flex;margin-top:6px;border:1.5px solid #c9d2e6;border-radius:999px;overflow:hidden;background:#fff}
+.msw button{border:0;background:transparent;padding:3px 10px;font:inherit;font-size:12px;color:#8a93a8;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.msw button:hover:not(.on){background:#f1f4fa;color:#38425c}
+.msw button.m-in.on{background:#5b7a1e;color:#fff;font-weight:600;cursor:default}
+.msw button.m-out.on{background:#c26a00;color:#fff;font-weight:600;cursor:default}
 table.rv .sep{border-right:1px solid #e3e8f2}
 table.rv .stk{position:sticky;left:0;background:#fff;z-index:2;box-shadow:1px 0 0 #e3e8f2}
 table.rv thead th.stk{z-index:5;background:#f6f8fd}
@@ -982,7 +988,7 @@ async function drawEntries(){
     for (const e of st.entries){
       try {
         if (st.mode === 'round'){
-          const r = await api('createRound', {room: e.room, kind: st.kind, usage: e.usage, uoms: e.uoms, cats: e.cats, period_start: e.from, period_end: e.to, req_date: parseBE($('#rd').value), file: `${e.file}${e.store ? ' | ' + e.store : ''}`});
+          const r = await api('createRound', {room: e.room, kind: st.kind, usage: e.usage, uoms: e.uoms, cats: e.cats, names: e.names, period_start: e.from, period_end: e.to, req_date: parseBE($('#rd').value), file: `${e.file}${e.store ? ' | ' + e.store : ''}`});
           res.push(`<div>✓ ${esc(roomName(e.room))}: สร้าง <a href="#/round/${r.id}">รอบ #${r.id}</a> (${r.lines} รายการ${r.unknown.length ? `, ข้ามรหัสที่ไม่มีหน่วยคลัง ${r.unknown.length}` : ''}${r.skipped && r.skipped.length ? `, ตัดยาเบิกนอกรอบ ${r.skipped.length}` : ''}${r.other ? `, ไม่รวมยาหมวดของอีกรอบ ${r.other}` : ''})</div>`);
         } else {
           const r = await api('importUsage', {room: e.room, usage: e.usage, uoms: e.uoms, cats: e.cats, period_start: e.from, period_end: e.to});
@@ -1076,6 +1082,13 @@ const formOf = g => (g.supplier === 'tam' ? 'tam' : 'main') + (g.buy ? 'buy' : '
 const formShort = k => (FORMS.find(f => f.key === k) || {}).short || '';
 // คลังจ่ายจริง (หน่วยห้องยา) — บันทึกไว้ดูประกอบ ไม่ทบยอดรอบหน้า
 const isCut = l => l.issued !== null && l.issued !== undefined && l.issued < (l.adjust ?? l.suggest) * (l.g.pack || 1);
+// สวิตช์ เบิกตามรอบ / เบิกนอกรอบ-สั่งซื้อ
+function modeSw(code, bycase, live){
+  if (!live) return bycase ? '<span class="chip tam">เบิกนอกรอบ/สั่งซื้อ (By case)</span>' : '';
+  return `<div class="msw" role="group" aria-label="วิธีเบิก">
+    <button type="button" class="m-in ${bycase ? '' : 'on'}" data-mode="in" data-mc="${esc(code)}" ${bycase ? '' : 'aria-pressed="true"'}>${bycase ? '' : '✓ '}เบิกตามรอบ</button>
+    <button type="button" class="m-out ${bycase ? 'on' : ''}" data-mode="out" data-mc="${esc(code)}" ${bycase ? 'aria-pressed="true"' : ''}>${bycase ? '✓ ' : ''}นอกรอบ/สั่งซื้อ</button></div>`;
+}
 function prevCell(l){
   const p = l.prev; if (!p) return '<span class="dash">–</span>';
   const pk = l.g.pack || 1, q = p.qty * pk, cut = p.issued !== null && p.issued < q;
@@ -1107,19 +1120,19 @@ function bindRound(editable){
       return !q || l.code.includes(q) || l.g.name.toUpperCase().includes(q);
     });
     const bcl = f === 'bycase' || f === 'all' ? st.bycase.filter(b => (!src || catOf(b.g) === src) && (!q || b.code.includes(q) || b.g.name.toUpperCase().includes(q))) : [];
-    const bcRows = bcl.map(b => `<tr class="bcr"><td class="stk c1"><span class="cd">${esc(b.code)}</span></td><td class="stk c2 nmc"><div class="nm">${esc(b.g.name)}</div><span class="chip tam">เบิกนอกรอบ/สั่งซื้อ (By case)</span></td>
+    const bcRows = bcl.map(b => `<tr class="bcr"><td class="stk c1"><span class="cd">${esc(b.code)}</span></td><td class="stk c2 nmc"><div class="nm">${esc(b.g.name)}</div>${modeSw(b.code, true, editable)}</td>
       <td colspan="${st.P.length}"></td><td class="n wk cur">${fmt(b.qty)}</td><td colspan="15" class="sub">ไม่ได้เบิกในรอบนี้ — ${esc(uomOf(b.g))} · อยู่ในรายการเบิกนอกรอบ/สั่งซื้อ</td></tr>`).join('');
     $('#lb').innerHTML = list.length || bcRows ? list.map(l => {
       const v = curQty(st, l), ed = st.edits[l.code] !== undefined || (l.adjust !== null && l.adjust !== l.suggest);
       const mv = v2 => v2 == null ? '<span class="dash">–</span>' : fmt(v2);
-      return `<tr><td class="stk c1"><span class="cd">${esc(l.code)}</span></td><td class="stk c2 nmc"><div class="nm">${esc(l.g.name)}</div></td>
+      return `<tr><td class="stk c1"><span class="cd">${esc(l.code)}</span></td><td class="stk c2 nmc"><div class="nm">${esc(l.g.name)}</div>${modeSw(l.code, false, editable)}</td>
       ${l.hv.map(x => `<td class="n wk h">${x ? fmt(x) : '<span class="dash">–</span>'}</td>`).join('')}<td class="n wk cur">${fmt(l.usage)}</td>
       <td class="n sep av">${fmt(Math.round(l.avg * 10) / 10)}<small>≈ ${fmt(Math.round(l.avg / (l.g.pack || 1) * 100) / 100)}</small></td>
       <td class="n mm">${mv(l.smin)}</td><td class="n mm">${mv(l.smax)}</td><td class="n mm">${mv(l.sbal)}</td><td class="n sep">${prevCell(l)}</td>
       <td class="n">${l.bf ? fmt(l.bf) : '<span class="dash">–</span>'}</td>
       <td class="n">${l.emerg ? '−' + fmt(l.emerg) : ''}${l.ret ? ' +' + fmt(l.ret) : ''}${!l.emerg && !l.ret ? '<span class="dash">–</span>' : ''}</td>
       <td class="n tot">${fmt(lineTotal(l))}</td>
-      <td class="un2">${esc(l.g.unit || '')}<small>× ${fmt(l.g.pack)}</small></td>
+      <td class="un2">${esc(l.g.unit || '')}<small>× ${fmt(l.g.pack)} ${esc(uomOf(l.g))}${editable ? ` <button class="lnk pk" data-pk="${esc(l.code)}" title="แก้จำนวนหน่วยห้องยาต่อหน่วยคลัง">แก้</button>` : ''}</small></td>
       <td class="n sep calc">${fmt(l.suggest * (l.g.pack || 1))}</td>
       <td class="n qc"><div class="qrow">${editable ? `<input class="q ${ed ? 'chg' : ''}" type="number" min="0" step="${l.g.pack || 1}" value="${v * (l.g.pack || 1)}" data-c="${esc(l.code)}">` : `<b class="qv">${fmt(v * (l.g.pack || 1))}</b>`}<span class="u">${esc(uomOf(l.g))}</span></div>${editable ? `<label class="nrq"><input type="checkbox" data-nr="${esc(l.code)}" ${v === 0 ? 'checked' : ''}> ไม่เบิก</label>` : ''}<small data-eq="${esc(l.code)}">= ${fmt(v)} × ${esc(l.g.unit || '')}</small></td>
       <td class="n">${issCell(st, l, v)}</td>
@@ -1156,6 +1169,50 @@ function bindRound(editable){
       const nc = $(`td[data-note="${CSS.escape(l.code)}"]`); if (nc) nc.textContent = lineNote(l, q);
       const eq = $(`[data-eq="${CSS.escape(l.code)}"]`); if (eq) eq.textContent = `= ${fmt(q)} × ${l.g.unit || ''}`;
       const nr = $(`input[data-nr="${CSS.escape(l.code)}"]`); if (nr) nr.checked = q === 0;
+    });
+    // สลับวิธีเบิก (มีผลทุกห้อง)
+    $('#lb').addEventListener('click', e => {
+      const b = e.target.closest('button[data-mode]'); if (!b || b.classList.contains('on')) return;
+      if (Object.keys(st.edits).length || st.adds.length) return toast('มีการแก้ไขที่ยังไม่บันทึก กดบันทึกก่อน', true);
+      const toOut = b.dataset.mode === 'out', g = drug(b.dataset.mc);
+      const m = modal(`<h2>${toOut ? 'ย้ายไป <span class="chip tam">เบิกนอกรอบ/สั่งซื้อ</span>' : 'ย้ายไป <span class="chip st-approved">เบิกตามรอบ</span>'}</h2>
+        <div style="margin:6px 0 10px"><b>${esc(g.code)}</b> ${esc(g.name)}</div>
+        <div class="note ${toOut ? 'warn' : ''}">${toOut
+          ? 'มีผลทุกห้อง · ยาตัวนี้จะถูกเอาออกจากรอบที่รอตรวจทุกห้อง และล้างยอดยกมา รอบต่อไปจะไม่ขึ้นในใบเบิก (ไปอยู่แท็บ เบิกนอกรอบ/สั่งซื้อ)'
+          : 'มีผลทุกห้อง · ยาตัวนี้จะถูกเพิ่มเข้ารอบที่รอตรวจทุกห้องที่มียอดจ่าย คำนวณยอดเบิกตามกติกา 60% และเบิกตามรอบตั้งแต่นี้ไป'}</div>
+        <div class="row end" style="margin-top:12px"><button class="btn" id="mdc">ยกเลิก</button><button class="btn pri" id="mdk">ยืนยัน</button></div>`);
+      $('#mdc', m).onclick = () => m.close();
+      $('#mdk', m).onclick = async () => {
+        try {
+          const res = await api('setReqMode', {code: g.code, bycase: toOut});
+          g.skip_req = toOut; m.close();
+          toast(`${g.code} → ${toOut ? 'เบิกนอกรอบ/สั่งซื้อ' : 'เบิกตามรอบ'}${res.rounds ? ` · ปรับรอบที่รอตรวจ ${res.rounds} รอบ` : ''}`); render();
+        } catch (er){ toast(errText(er.message), true); }
+      };
+    });
+    // แก้จำนวนหน่วยห้องยาต่อ 1 หน่วยคลัง — บันทึกถาวร
+    $('#lb').addEventListener('click', e => {
+      const b = e.target.closest('button[data-pk]'); if (!b) return;
+      if (Object.keys(st.edits).length || st.adds.length) return toast('มีการแก้ไขที่ยังไม่บันทึก กดบันทึกก่อน', true);
+      const l = st.lines.find(x => x.code === b.dataset.pk), g = l.g;
+      const m = modal(`<h2>แก้ขนาดหน่วยคลัง</h2>
+        <div class="sub" style="margin-bottom:10px"><b>${esc(g.code)}</b> ${esc(g.name)}</div>
+        <div class="row" style="gap:10px;align-items:flex-end">
+          <label class="f">1 หน่วยคลัง (ชื่อ)<input id="pku" value="${esc(g.unit || '')}" placeholder="เช่น BX10VIAL"></label>
+          <label class="f">= จำนวน${esc(uomOf(g))}<input id="pkn" type="number" min="1" step="any" value="${g.pack || 1}"></label>
+        </div>
+        <div class="note" style="margin-top:10px">บันทึกถาวรในรายการยา รอบหน้าไม่ต้องแก้ซ้ำ · รอบที่ยังรอตรวจทุกห้องจะคำนวณยอดเบิกของยาตัวนี้ใหม่ (ยอดที่แก้มือไว้ของยาตัวนี้จะถูกล้าง)</div>
+        <div class="row end" style="margin-top:12px"><button class="btn" id="pkc">ยกเลิก</button><button class="btn pri" id="pks">บันทึก</button></div>`);
+      $('#pkc', m).onclick = () => m.close();
+      $('#pks', m).onclick = async () => {
+        const p = Number($('#pkn', m).value), u = $('#pku', m).value.trim();
+        if (!(p > 0)) return toast('ใส่จำนวนให้ถูกต้อง', true);
+        try {
+          const res = await api('setPack', {code: g.code, pack: p, unit: u});
+          g.pack = p; if (u) g.unit = u;
+          m.close(); toast(`บันทึกแล้ว: 1 ${u || g.unit} = ${fmt(p)} ${uomOf(g)}${res.rounds ? ` · คำนวณใหม่ ${res.rounds} รอบ` : ''}`); render();
+        } catch (er){ toast(errText(er.message), true); }
+      };
     });
     // ติ๊ก "ไม่เบิก" = 0 · เอาติ๊กออก = กลับไปยอดที่ระบบคำนวณ (ถ้าระบบไม่เบิกเพราะไม่ถึง 60% จะเบิกขั้นต่ำ 1 หน่วยคลัง)
     $('#lb').addEventListener('change', e => {

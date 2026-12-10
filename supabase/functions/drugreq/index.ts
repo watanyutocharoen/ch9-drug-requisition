@@ -121,8 +121,8 @@ async function boot(me: Me, req: any) {
   const rooms = await sql`select code, name, sort, active, centrix_store from fs_rooms order by sort, code`;
   const since = req.since ? new Date(Number(req.since)) : null;
   const drugs = since
-    ? await sql`select code, ps_code, name, pack::float8 pack, unit, uom, cat, supplier, buy, active, skip_req, extract(epoch from updated_at)*1000 as u from fs_drugs where updated_at > ${since}`
-    : await sql`select code, ps_code, name, pack::float8 pack, unit, uom, cat, supplier, buy, active, skip_req, extract(epoch from updated_at)*1000 as u from fs_drugs`;
+    ? await sql`select code, ps_code, name, pack::float8 pack, unit, uom, cat, supplier, buy, active, skip_req, is_new, extract(epoch from updated_at)*1000 as u from fs_drugs where updated_at > ${since}`
+    : await sql`select code, ps_code, name, pack::float8 pack, unit, uom, cat, supplier, buy, active, skip_req, is_new, extract(epoch from updated_at)*1000 as u from fs_drugs`;
   const cnt = await sql`select count(*)::int n from fs_drugs`;
   const names: Record<string, string> = {};
   for (const s of await sql`select id, coalesce(data->>'first','') || ' ' || coalesce(data->>'last','') n from docs where coll='staff'`) names[s.id] = s.n.trim();
@@ -399,6 +399,56 @@ async function setIssued(me: Me, req: any) {
     return { ok: true, n };
   });
 }
+// แก้จำนวนหน่วยห้องยาต่อ 1 หน่วยคลัง (pack) จากหน้าตรวจ — บันทึกถาวรในรายการยา และคำนวณยอดเบิกใหม่ในรอบที่ยังรอตรวจ
+async function setPack(me: Me, req: any) {
+  need(me, 'pharm');
+  const c = code(req.code), p = num(req.pack);
+  if (!c || !(p > 0) || p > 1e6) fail('bad_request');
+  return await sql.begin(async (q: any) => {
+    const d = await q`select pack::float8 pack, unit from fs_drugs where code=${c} for update`;
+    if (!d.length) fail('unknown_drug:' + c);
+    const unit = req.unit !== undefined && String(req.unit).trim() ? String(req.unit).trim().slice(0, 40) : d[0].unit;
+    await q`update fs_drugs set pack=${p}, unit=${unit}, is_new=false, updated_at=now() where code=${c}`;
+    const ls = await q`select l.round_id, l.bf::float8 bf, l.usage::float8 usage, l.emerg::float8 emerg, l.ret::float8 ret
+                       from fs_round_lines l join fs_rounds r on r.id=l.round_id where r.status='submitted' and l.code=${c}`;
+    for (const l of ls)
+      await q`update fs_round_lines set suggest=${requisition(l.bf + l.usage - l.emerg + l.ret, p)}, adjust=null where round_id=${l.round_id} and code=${c}`;
+    await log(q, me, 'setPack', { code: c, from: d[0].pack, to: p, unit, rounds: ls.length });
+    return { ok: true, rounds: ls.length };
+  });
+}
+// สลับยา 1 ตัว: เบิกตามรอบ <-> เบิกนอกรอบ/สั่งซื้อ (By case) จากหน้าตรวจ — มีผลทุกห้อง
+// ไปนอกรอบ: ตัดออกจากรอบที่รอตรวจ + ล้างยอดยกมา · กลับมาตามรอบ: เพิ่มเข้ารอบที่รอตรวจ คำนวณจากยอดจ่ายช่วงของรอบนั้น
+async function setReqMode(me: Me, req: any) {
+  need(me, 'pharm');
+  const c = code(req.code), off = !!req.bycase;
+  return await sql.begin(async (q: any) => {
+    const d = await q`select pack::float8 pack, cat, skip_req from fs_drugs where code=${c} for update`;
+    if (!d.length) fail('unknown_drug:' + c);
+    await q`update fs_drugs set skip_req=${off}, updated_at=now() where code=${c}`;
+    let n = 0;
+    if (off) {
+      n = (await q`delete from fs_round_lines l using fs_rounds r where l.round_id=r.id and r.status='submitted' and l.code=${c}`).count;
+      await q`delete from fs_carry where code=${c}`;
+    } else {
+      const pack = d[0].pack > 0 ? d[0].pack : 1, cat = d[0].cat || guessCat(c);
+      const rs = await q`select r.id, r.room, r.kind, coalesce(u.qty, 0)::float8 usage, coalesce(cr.qty, 0)::float8 bf
+                         from fs_rounds r
+                         left join fs_usage u on u.room=r.room and u.period_start=r.period_start and u.period_end=r.period_end and u.code=${c}
+                         left join fs_carry cr on cr.room=r.room and cr.code=${c}
+                         where r.status='submitted' and (u.qty is not null or cr.qty is not null)
+                           and not exists (select 1 from fs_round_lines l where l.round_id=r.id and l.code=${c})`;
+      for (const r of rs) {
+        if (!inKind(r.kind, cat)) continue;
+        await q`insert into fs_round_lines(round_id, code, fixed, bf, emerg, ret, usage, suggest)
+                values (${r.id}, ${c}, 0, ${r.bf}, 0, 0, ${r.usage}, ${requisition(r.bf + r.usage, pack)})`;
+        n++;
+      }
+    }
+    await log(q, me, 'setReqMode', { code: c, bycase: off, rounds: n });
+    return { ok: true, rounds: n };
+  });
+}
 async function receive(me: Me, req: any) {
   const id = num(req.id);
   return await sql.begin(async (q: any) => {
@@ -478,7 +528,7 @@ async function setDrug(me: Me, req: any) {
             values (${c}, ${d.ps_code || null}, ${String(d.name).trim()}, ${num(d.pack) > 0 ? num(d.pack) : 1}, ${d.unit || null},
                     ${d.supplier === 'tam' ? 'tam' : 'main'}, ${!!d.buy}, ${d.active !== false}, ${!!d.skip_req}, ${cat})
             on conflict (code) do update set ps_code=excluded.ps_code, name=excluded.name, pack=excluded.pack, unit=excluded.unit,
-            supplier=excluded.supplier, buy=excluded.buy, active=excluded.active, skip_req=excluded.skip_req, cat=excluded.cat, updated_at=now()`;
+            supplier=excluded.supplier, buy=excluded.buy, active=excluded.active, skip_req=excluded.skip_req, cat=excluded.cat, is_new=false, updated_at=now()`;
   return { ok: true };
 }
 async function importCarry(me: Me, req: any) {
@@ -611,7 +661,7 @@ async function setSkip(me: Me, req: any) {
 
 const ACTIONS: Record<string, (me: Me, req: any) => Promise<unknown>> = {
   boot, roomData, round: getRound, staffList, usageReport, stockList,
-  createRound, saveAdjust, approve, setIssued, receive, cancelRound, addMove, delMove,
+  createRound, saveAdjust, approve, setIssued, setPack, setReqMode, receive, cancelRound, addMove, delMove,
   importUsage, deleteUsage,
   importDrugs, setDrug, setRole, setRoom,
   importCarry, setCarry, clearCarry, importStock, clearStock, setSkip,
