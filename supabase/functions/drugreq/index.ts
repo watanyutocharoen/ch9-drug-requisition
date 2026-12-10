@@ -184,7 +184,11 @@ async function getRound(_me: Me, req: any) {
                            and l.code in (select code from fs_round_lines where round_id=${id})
                            and (coalesce(l.adjust, l.suggest) > 0 or l.issued is not null)
                          order by l.code, r.id desc`;
-  return { ok: true, round: rd, lines, moves, hist, prev };
+  // ยาในไฟล์ยอดจ่ายที่เป็นรายการสั่งซื้อนอกรอบ (By case) — แสดงให้เห็นเฉย ๆ ไม่ได้เบิกในรอบนี้
+  const bycase = ps && pe ? await sql`select u.code, u.qty::float8 qty from fs_usage u join fs_drugs d on d.code=u.code
+                                      where u.room=${rd.room} and u.period_start=${ps} and u.period_end=${pe} and d.skip_req
+                                        and not exists (select 1 from fs_round_lines l where l.round_id=${id} and l.code=u.code)` : [];
+  return { ok: true, round: rd, lines, moves, hist, prev, bycase };
 }
 
 async function staffList(me: Me) {
