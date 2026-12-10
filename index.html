@@ -868,8 +868,8 @@ function nrCalc(e, rd){
   // คำนวณยอดเบิกเบื้องต้นของไฟล์นี้ (เหมือนฝั่งเซิร์ฟเวอร์)
   const carry = new Map(rd.carry.map(c => [c.code, c.qty])), em = {}, rt = {};
   for (const m of rd.moves) (m.kind === 'emerg' ? em : rt)[m.code] = ((m.kind === 'emerg' ? em : rt)[m.code] || 0) + m.qty;
-  const known = Object.keys(e.usage).filter(c => S.drugs.has(c));
-  const codes = new Set([...known, ...carry.keys(), ...Object.keys(em), ...Object.keys(rt)]);
+  const known = Object.keys(e.usage).filter(c => S.drugs.has(c) && !drug(c).skip_req);
+  const codes = new Set([...known, ...carry.keys(), ...Object.keys(em), ...Object.keys(rt)].filter(c => !drug(c).skip_req));
   let req = 0, hold = 0, up = 0;
   for (const c of codes){
     const g = drug(c), l = {bf: carry.get(c) || 0, usage: e.usage[c] || 0, emerg: em[c] || 0, ret: rt[c] || 0, g};
@@ -949,7 +949,7 @@ async function drawEntries(){
       try {
         if (st.mode === 'round'){
           const r = await api('createRound', {room: e.room, usage: e.usage, uoms: e.uoms, period_start: e.from, period_end: e.to, req_date: parseBE($('#rd').value), file: `${e.file}${e.store ? ' | ' + e.store : ''}`});
-          res.push(`<div>✓ ${esc(roomName(e.room))}: สร้าง <a href="#/round/${r.id}">รอบ #${r.id}</a> (${r.lines} รายการ${r.unknown.length ? `, ข้ามรหัสที่ไม่มีหน่วยคลัง ${r.unknown.length}` : ''})</div>`);
+          res.push(`<div>✓ ${esc(roomName(e.room))}: สร้าง <a href="#/round/${r.id}">รอบ #${r.id}</a> (${r.lines} รายการ${r.unknown.length ? `, ข้ามรหัสที่ไม่มีหน่วยคลัง ${r.unknown.length}` : ''}${r.skipped && r.skipped.length ? `, ตัดยาเบิกนอกรอบ ${r.skipped.length}` : ''})</div>`);
         } else {
           const r = await api('importUsage', {room: e.room, usage: e.usage, uoms: e.uoms, period_start: e.from, period_end: e.to});
           res.push(`<div>✓ ${esc(roomName(e.room))} ${periodLabel(e.from, e.to)}: บันทึก ${r.n} รายการ</div>`);
@@ -1314,25 +1314,25 @@ async function adminView(tab){
   // drugs
   return [head + `<div class="card">
     <div class="row"><div class="grow"><h3 style="margin:0">รายการยาหลัก</h3><div class="sub">${S.drugs.size.toLocaleString()} รายการ · "หน่วยจ่าย/หน่วยเบิก" = จำนวนหน่วยจ่ายใน 1 หน่วยเบิก (คอลัมน์ D ใน Excel เดิม)</div></div>
-    <button class="btn" id="di">นำเข้าจาก Excel</button><button class="btn" id="dx">ส่งออก Excel</button><button class="btn pri" id="dn">＋ เพิ่มยา</button></div>
+    <button class="btn" id="di">นำเข้าจาก Excel</button><button class="btn" id="dsk">รายการเบิกนอกรอบ (By case)</button><button class="btn" id="dx">ส่งออก Excel</button><button class="btn pri" id="dn">＋ เพิ่มยา</button></div>
   </div>
   ${S.drugs.size === 0 ? `<div class="card" style="border-color:var(--pri)"><h3>เริ่มต้นใช้งาน: ยังไม่มีรายการยา</h3>
     <p class="sub" style="margin:0 0 10px">โหลดรายการยาตั้งต้นจากไฟล์ Fixed stock PHAR 3 (2,990 รายการ พร้อมหน่วยเบิก จำนวนต่อหน่วย และแหล่ง TAM/ขอซื้อ) แล้วค่อยแก้หรือนำเข้าเพิ่มภายหลัง</p>
     <button class="btn pri" id="dseed">โหลดรายการยาตั้งต้น</button></div>` : ''}
   <div class="card" style="padding:0">
     <div class="row" style="padding:12px"><input type="search" id="dq" placeholder="ค้นหารหัส/ชื่อยา" class="grow">
-      <select id="dsf"><option value="">ทุกแหล่ง</option>${FORMS.map(f => `<option value="${f.key}">${f.short}</option>`).join('')}<option value="off">ปิดใช้งาน</option></select><span class="sub" id="dc"></span></div>
+      <select id="dsf"><option value="">ทุกแหล่ง</option>${FORMS.map(f => `<option value="${f.key}">${f.short}</option>`).join('')}<option value="skip">เบิกนอกรอบ (By case)</option><option value="off">ปิดใช้งาน</option></select><span class="sub" id="dc"></span></div>
     <div class="tw" style="border:0;border-top:1px solid var(--line);border-radius:0"><table class="t"><thead><tr><th>รหัส</th><th class="hide-m">รหัส PS</th><th>รายการ</th><th>หน่วยเบิก</th><th class="n">หน่วยจ่าย/หน่วยเบิก</th><th>แหล่ง</th><th></th></tr></thead><tbody id="db"></tbody></table></div>
   </div>`, bindDrugs];
 }
 function bindDrugs(){
   const draw = () => {
     const q = $('#dq').value.trim().toUpperCase(), sf = $('#dsf').value;
-    let list = [...S.drugs.values()].filter(d => (sf === 'off' ? !d.active : (!sf || (d.active && formOf(d) === sf))) && (!q || d.code.includes(q) || d.name.toUpperCase().includes(q)));
+    let list = [...S.drugs.values()].filter(d => (sf === 'off' ? !d.active : sf === 'skip' ? d.skip_req : (!sf || (d.active && formOf(d) === sf))) && (!q || d.code.includes(q) || d.name.toUpperCase().includes(q)));
     list.sort((a,b) => a.code.localeCompare(b.code));
     $('#dc').textContent = `${list.length.toLocaleString()} รายการ`;
     const show = list.slice(0, 300);
-    $('#db').innerHTML = show.map(d => `<tr class="${d.active ? '' : 'neg'}"><td class="cd">${esc(d.code)}</td><td class="hide-m">${esc(d.ps_code || '')}</td><td class="nm">${esc(d.name)}</td><td>${esc(d.unit || '')}</td><td class="n">${fmt(d.pack)}</td><td>${srcChips(d)}${d.active ? '' : ' <span class="chip st-cancelled">ปิด</span>'}</td><td><button class="btn sm" data-c="${esc(d.code)}">แก้ไข</button></td></tr>`).join('') + (list.length > 300 ? `<tr><td colspan="7" class="empty">แสดง 300 จาก ${list.length.toLocaleString()} รายการ — พิมพ์ค้นหาเพื่อกรอง</td></tr>` : '');
+    $('#db').innerHTML = show.map(d => `<tr class="${d.active ? '' : 'neg'}"><td class="cd">${esc(d.code)}</td><td class="hide-m">${esc(d.ps_code || '')}</td><td class="nm">${esc(d.name)}</td><td>${esc(d.unit || '')}</td><td class="n">${fmt(d.pack)}</td><td>${srcChips(d)}${d.skip_req ? ' <span class="chip st-submitted">นอกรอบ</span>' : ''}${d.active ? '' : ' <span class="chip st-cancelled">ปิด</span>'}</td><td><button class="btn sm" data-c="${esc(d.code)}">แก้ไข</button></td></tr>`).join('') + (list.length > 300 ? `<tr><td colspan="7" class="empty">แสดง 300 จาก ${list.length.toLocaleString()} รายการ — พิมพ์ค้นหาเพื่อกรอง</td></tr>` : '');
   };
   $('#dq').oninput = draw; $('#dsf').onchange = draw; draw();
   $('#db').onclick = e => { const b = e.target.closest('button[data-c]'); if (b) drugModal(S.drugs.get(b.dataset.c)); };
@@ -1345,6 +1345,31 @@ function bindDrugs(){
       for (let i = 0; i < rows.length; i += 1500) await api('importDrugs', {rows: rows.slice(i, i + 1500)});
       toast(`โหลด ${rows.length.toLocaleString()} รายการแล้ว`); S.user = null; render();
     } catch (e){ toast(errText(e.message), true); sd.disabled = false; sd.textContent = 'โหลดรายการยาตั้งต้น'; }
+  };
+  $('#dsk').onclick = () => {
+    const cur = [...S.drugs.values()].filter(d => d.skip_req);
+    const m = modal(`<h2>รายการเบิกนอกรอบ (By case)</h2>
+      <div class="sub" style="margin-bottom:10px">ยาในรายการนี้จะ<b>ไม่ถูกใส่ในรอบเบิกประจำสัปดาห์</b> (ยอดใช้ยังเก็บไว้ดูย้อนหลัง) · ตอนนี้มี ${cur.length.toLocaleString()} รายการ · ตั้งทีละตัวได้ที่ปุ่มแก้ไขของยาแต่ละตัว</div>
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
+        <button class="btn pri" id="sk1">นำเข้าไฟล์ Excel (ใช้แทนรายการเดิมทั้งหมด)</button>
+        <button class="btn" id="sk2">นำเข้าไฟล์ Excel (เพิ่มจากรายการเดิม)</button>
+        <button class="btn" id="sk3" ${cur.length ? '' : 'disabled'}>ส่งออกรายการปัจจุบัน</button>
+        <button class="btn" id="skc">ปิด</button></div>`);
+    const imp = replace => { m.close(); importWizard({
+      title: replace ? 'นำเข้ารายการเบิกนอกรอบ (แทนของเดิม)' : 'นำเข้ารายการเบิกนอกรอบ (เพิ่ม)',
+      fields: {code: /รหัส|code/i}, labels: {code: 'รหัสยา'}, required: ['code'],
+      note: 'ใช้แค่คอลัมน์รหัสยา · รอบเบิกที่ยังรอตรวจอยู่จะถูกตัดรายการเหล่านี้ออกด้วย และล้างยอดยกมาของรายการเหล่านี้',
+      onRows: async (rows, mm) => {
+        const r = await api('setSkip', {codes: rows.map(x => x.code), replace});
+        mm.close(); await boot();
+        toast(`ตั้งเบิกนอกรอบแล้ว รวม ${r.total} รายการ`);
+        alert(`ยาเบิกนอกรอบทั้งหมด ${r.total} รายการ (เปลี่ยน ${r.changed})` + (r.removed ? `\nตัดออกจากรอบที่รอตรวจ ${r.removed} บรรทัด` : '') + (r.carry ? `\nล้างยอดยกมา ${r.carry} รายการ` : '') + (r.unknown.length ? `\n\nไม่พบในรายการยา ${r.unknown.length} รหัส (ข้าม):\n${r.unknown.slice(0, 80).join(', ')}` : ''));
+        render();
+      }
+    }); };
+    $('#sk1', m).onclick = () => imp(true); $('#sk2', m).onclick = () => imp(false);
+    $('#sk3', m).onclick = () => exportXlsx('ยาเบิกนอกรอบ.xlsx', [['รหัส','รายการ'], ...cur.map(d => [d.code, d.name])]);
+    $('#skc', m).onclick = () => m.close();
   };
   $('#dx').onclick = () => exportXlsx('รายการยา.xlsx', [['รหัส','รหัส PS','รายการ','หน่วยจ่าย/หน่วยเบิก','หน่วยเบิก','แหล่ง','ขอซื้อ','ใช้งาน'], ...[...S.drugs.values()].map(d => [d.code, d.ps_code, d.name, d.pack, d.unit, d.supplier === 'tam' ? 'TAM' : 'คลัง', d.buy ? 'Y' : '', d.active ? 'Y' : 'N'])]);
   $('#di').onclick = () => importWizard({
@@ -1376,14 +1401,15 @@ function drugModal(d){
       <label class="f">แหล่งเบิก<select id="d_sup"><option value="main" ${d.supplier !== 'tam' ? 'selected' : ''}>คลังยา</option><option value="tam" ${d.supplier === 'tam' ? 'selected' : ''}>TAM (ไทยแอมดอน)</option></select></label>
       <div style="display:flex;flex-direction:column;gap:6px;justify-content:flex-end">
         <label class="row" style="font-size:14px"><input type="checkbox" id="d_buy" ${d.buy ? 'checked' : ''}> ขอซื้อ (แยกใบขอซื้อ)</label>
-        <label class="row" style="font-size:14px"><input type="checkbox" id="d_act" ${d.active ? 'checked' : ''}> ใช้งาน</label></div>
+        <label class="row" style="font-size:14px"><input type="checkbox" id="d_act" ${d.active ? 'checked' : ''}> ใช้งาน</label>
+        <label class="row" style="font-size:14px"><input type="checkbox" id="d_skip" ${d.skip_req ? 'checked' : ''}> เบิกนอกรอบ (By case) — ไม่ใส่ในรอบเบิก</label></div>
       <div class="row end" style="grid-column:1/-1"><button type="button" class="btn" id="dmc">ยกเลิก</button><button class="btn pri">บันทึก</button></div>
     </form>`);
   $('#dmc', m).onclick = () => m.close();
   $('#dm', m).onsubmit = async e => {
     e.preventDefault();
     try {
-      await api('setDrug', {drug: {code: $('#d_code', m).value, ps_code: $('#d_ps', m).value.trim(), name: $('#d_name', m).value, unit: $('#d_unit', m).value.trim(), pack: Number($('#d_pack', m).value), supplier: $('#d_sup', m).value, buy: $('#d_buy', m).checked, active: $('#d_act', m).checked}});
+      await api('setDrug', {drug: {code: $('#d_code', m).value, ps_code: $('#d_ps', m).value.trim(), name: $('#d_name', m).value, unit: $('#d_unit', m).value.trim(), pack: Number($('#d_pack', m).value), supplier: $('#d_sup', m).value, buy: $('#d_buy', m).checked, active: $('#d_act', m).checked, skip_req: $('#d_skip', m).checked}});
       m.close(); toast('บันทึกแล้ว'); S.user = null; render();
     } catch (er){ toast(errText(er.message), true); }
   };

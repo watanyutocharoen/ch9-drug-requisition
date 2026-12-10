@@ -121,8 +121,8 @@ async function boot(me: Me, req: any) {
   const rooms = await sql`select code, name, sort, active, centrix_store from fs_rooms order by sort, code`;
   const since = req.since ? new Date(Number(req.since)) : null;
   const drugs = since
-    ? await sql`select code, ps_code, name, pack::float8 pack, unit, uom, supplier, buy, active, extract(epoch from updated_at)*1000 as u from fs_drugs where updated_at > ${since}`
-    : await sql`select code, ps_code, name, pack::float8 pack, unit, uom, supplier, buy, active, extract(epoch from updated_at)*1000 as u from fs_drugs`;
+    ? await sql`select code, ps_code, name, pack::float8 pack, unit, uom, supplier, buy, active, skip_req, extract(epoch from updated_at)*1000 as u from fs_drugs where updated_at > ${since}`
+    : await sql`select code, ps_code, name, pack::float8 pack, unit, uom, supplier, buy, active, skip_req, extract(epoch from updated_at)*1000 as u from fs_drugs`;
   const cnt = await sql`select count(*)::int n from fs_drugs`;
   const names: Record<string, string> = {};
   for (const s of await sql`select id, coalesce(data->>'first','') || ' ' || coalesce(data->>'last','') n from docs where coll='staff'`) names[s.id] = s.n.trim();
@@ -250,8 +250,8 @@ async function createRound(me: Me, req: any) {
     }
 
     await saveUoms(q, req.uoms);
-    const drugs = new Map<string, number>();
-    for (const d of await q`select code, pack::float8 pack from fs_drugs`) drugs.set(d.code, d.pack > 0 ? d.pack : 1);
+    const drugs = new Map<string, number>(), skip = new Set<string>();
+    for (const d of await q`select code, pack::float8 pack, skip_req from fs_drugs`) { drugs.set(d.code, d.pack > 0 ? d.pack : 1); if (d.skip_req) skip.add(d.code); }
     const carry = new Map<string, number>();
     for (const r of await q`select code, qty::float8 qty from fs_carry where room=${room} and qty <> 0`) carry.set(r.code, r.qty);
     const moves = await q`select id, code, kind, qty::float8 qty from fs_moves where room=${room} and round_id is null`;
@@ -262,7 +262,8 @@ async function createRound(me: Me, req: any) {
     }
     const all = cleanUsage(req.usage), usage = new Map<string, number>(), unknown: string[] = [];
     for (const [c, v] of all) { if (drugs.has(c)) usage.set(c, v); else unknown.push(c); }
-    const codes = new Set<string>([...usage.keys(), ...carry.keys(), ...em.keys(), ...rt.keys()]);
+    const codes = new Set<string>([...usage.keys(), ...carry.keys(), ...em.keys(), ...rt.keys()].filter(c => !skip.has(c)));
+    const skipped = [...usage.keys()].filter(c => skip.has(c));
 
     const r = await q`insert into fs_rounds(room, period_start, period_end, req_date, note, usage_file, created_by)
       values (${room}, ${ps}, ${pe}, coalesce(${dateOrNull(req.req_date)}::date, (now() at time zone 'Asia/Bangkok')::date),
@@ -279,8 +280,8 @@ async function createRound(me: Me, req: any) {
     }
     if (moves.length) await q`update fs_moves set round_id=${id} where id in ${q(moves.map((m: any) => m.id))}`;
     if (ps && pe) await saveUsage(q, room, ps, pe, all, id);
-    await log(q, me, 'createRound', { id, room, lines: lines.length, unknown: unknown.length });
-    return { ok: true, id, lines: lines.length, unknown };
+    await log(q, me, 'createRound', { id, room, lines: lines.length, unknown: unknown.length, skipped: skipped.length });
+    return { ok: true, id, lines: lines.length, unknown, skipped };
   });
 }
 
@@ -327,7 +328,7 @@ async function approve(me: Me, req: any) {
     await q`update fs_round_lines l set cf = l.bf + l.usage - l.emerg + l.ret - coalesce(l.adjust, l.suggest) * coalesce(nullif(d.pack,0),1)
             from fs_drugs d where d.code=l.code and l.round_id=${id}`;
     await q`insert into fs_carry(room, code, qty, updated_at)
-            select ${r.room}, code, cf, now() from fs_round_lines where round_id=${id}
+            select ${r.room}, l.code, l.cf, now() from fs_round_lines l join fs_drugs d on d.code=l.code where l.round_id=${id} and not d.skip_req
             on conflict (room, code) do update set qty=excluded.qty, updated_at=now()`;
     await q`update fs_rounds set status='approved', approved_by=${me.id}, approved_at=now() where id=${id}`;
     await log(q, me, 'approve', { id });
@@ -409,11 +410,11 @@ async function setDrug(me: Me, req: any) {
   need(me, 'admin');
   const d = req.drug || {}, c = code(d.code);
   if (!c || !String(d.name || '').trim()) fail('bad_request');
-  await sql`insert into fs_drugs(code, ps_code, name, pack, unit, supplier, buy, active)
+  await sql`insert into fs_drugs(code, ps_code, name, pack, unit, supplier, buy, active, skip_req)
             values (${c}, ${d.ps_code || null}, ${String(d.name).trim()}, ${num(d.pack) > 0 ? num(d.pack) : 1}, ${d.unit || null},
-                    ${d.supplier === 'tam' ? 'tam' : 'main'}, ${!!d.buy}, ${d.active !== false})
+                    ${d.supplier === 'tam' ? 'tam' : 'main'}, ${!!d.buy}, ${d.active !== false}, ${!!d.skip_req})
             on conflict (code) do update set ps_code=excluded.ps_code, name=excluded.name, pack=excluded.pack, unit=excluded.unit,
-            supplier=excluded.supplier, buy=excluded.buy, active=excluded.active, updated_at=now()`;
+            supplier=excluded.supplier, buy=excluded.buy, active=excluded.active, skip_req=excluded.skip_req, updated_at=now()`;
   return { ok: true };
 }
 async function importCarry(me: Me, req: any) {
@@ -520,12 +521,36 @@ async function stockList(_me: Me, req: any) {
   return { ok: true, rows };
 }
 
+
+// ---------- ยาเบิกนอกรอบ (By case) ----------
+// ตั้งรายการยาที่ไม่ใส่ในรอบเบิก · replace=true ล้างของเดิมก่อน · ตัดออกจากรอบที่ยังรอตรวจด้วย และล้างยอดยกมาของรายการเหล่านั้น
+async function setSkip(me: Me, req: any) {
+  need(me, 'admin');
+  const codes = [...new Set((Array.isArray(req.codes) ? req.codes : []).map(code).filter(Boolean))] as string[];
+  return await sql.begin(async (q: any) => {
+    if (req.replace) await q`update fs_drugs set skip_req=false, updated_at=now() where skip_req and not (code = any(${codes}))`;
+    const u = await q`update fs_drugs set skip_req=${req.off ? false : true}, updated_at=now() where code = any(${codes}) and skip_req is distinct from ${req.off ? false : true} returning code`;
+    const known = new Set((await q`select code from fs_drugs where code = any(${codes})`).map((d: any) => d.code));
+    let removed = 0, carry = 0;
+    if (!req.off) {
+      const del = await q`delete from fs_round_lines l using fs_rounds r, fs_drugs d
+                          where l.round_id=r.id and r.status='submitted' and d.code=l.code and d.skip_req`;
+      removed = del.count;
+      const c = await q`delete from fs_carry c using fs_drugs d where d.code=c.code and d.skip_req`;
+      carry = c.count;
+    }
+    const total = (await q`select count(*)::int n from fs_drugs where skip_req`)[0].n;
+    await log(q, me, 'setSkip', { n: codes.length, changed: u.count, removed, carry, off: !!req.off, replace: !!req.replace });
+    return { ok: true, changed: u.count, total, removed, carry, unknown: codes.filter(c => !known.has(c)) };
+  });
+}
+
 const ACTIONS: Record<string, (me: Me, req: any) => Promise<unknown>> = {
   boot, roomData, round: getRound, staffList, usageReport, stockList,
   createRound, saveAdjust, approve, receive, cancelRound, addMove, delMove,
   importUsage, deleteUsage,
   importDrugs, setDrug, setRole, setRoom,
-  importCarry, setCarry, clearCarry, importStock, clearStock,
+  importCarry, setCarry, clearCarry, importStock, clearStock, setSkip,
   changePw,
 };
 
