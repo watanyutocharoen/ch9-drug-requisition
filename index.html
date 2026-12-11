@@ -1083,6 +1083,15 @@ const formShort = k => (FORMS.find(f => f.key === k) || {}).short || '';
 // คลังจ่ายจริง (หน่วยห้องยา) — บันทึกไว้ดูประกอบ ไม่ทบยอดรอบหน้า
 const isCut = l => l.issued !== null && l.issued !== undefined && l.issued < (l.adjust ?? l.suggest) * (l.g.pack || 1);
 // สวิตช์ เบิกตามรอบ / เบิกนอกรอบ-สั่งซื้อ
+// ชื่อหน่วยเบิกให้สอดคล้องกับจำนวน: BX20BAG + 10 → BX10BAG · ไม่มีตัวเลข → BX10 + หน่วยจ่าย · 1 → หน่วยจ่าย
+function unitFor(unit, pack, uom){
+  const u = String(unit || '').trim().toUpperCase(), n = String(+pack || 1), base = String(uom || '').trim().toUpperCase();
+  const m = u.match(/^([A-Z]*?)(\d+(?:\.\d+)?)([^\d].*)$/);
+  if (m) return +pack === 1 && base ? base : (m[1] || 'BX') + n + m[3];
+  if (+pack === 1) return u || base;
+  return 'BX' + n + (base || u);
+}
+const linkUnit = (packEl, unitEl, uom) => { packEl.addEventListener('input', () => { if (+packEl.value > 0) unitEl.value = unitFor(unitEl.value, packEl.value, uom); }); };
 function modeSw(code, bycase, live){
   if (!live) return bycase ? '<span class="chip tam">เบิกนอกรอบ/สั่งซื้อ (By case)</span>' : '';
   return `<div class="msw" role="group" aria-label="วิธีเบิก">
@@ -1204,6 +1213,7 @@ function bindRound(editable){
         <div class="note" style="margin-top:10px">บันทึกถาวรในรายการยา รอบหน้าไม่ต้องแก้ซ้ำ · รอบที่ยังรอตรวจทุกห้องจะคำนวณยอดเบิกของยาตัวนี้ใหม่ (ยอดที่แก้มือไว้ของยาตัวนี้จะถูกล้าง)</div>
         <div class="row end" style="margin-top:12px"><button class="btn" id="pkc">ยกเลิก</button><button class="btn pri" id="pks">บันทึก</button></div>`);
       $('#pkc', m).onclick = () => m.close();
+      linkUnit($('#pkn', m), $('#pku', m), g.uom);
       $('#pks', m).onclick = async () => {
         const p = Number($('#pkn', m).value), u = $('#pku', m).value.trim();
         if (!(p > 0)) return toast('ใส่จำนวนให้ถูกต้อง', true);
@@ -1559,7 +1569,7 @@ function drugModal(d){
       <label class="f">รหัส PS<input type="text" id="d_ps" value="${esc(d.ps_code || '')}"></label>
       <label class="f" style="grid-column:1/-1">ชื่อ/รายละเอียด *<input type="text" id="d_name" value="${esc(d.name)}" required></label>
       <label class="f">หน่วยเบิก (หน่วยนับบนใบเบิก)<input type="text" id="d_unit" value="${esc(d.unit || '')}"></label>
-      <label class="f">หน่วยจ่าย ต่อ 1 หน่วยเบิก<input type="number" id="d_pack" value="${d.pack}" min="0.0001" step="any"></label>
+      <label class="f">หน่วยจ่าย ต่อ 1 หน่วยเบิก <span class="sub">(แก้แล้วชื่อหน่วยเบิกเปลี่ยนตาม)</span><input type="number" id="d_pack" value="${d.pack}" min="0.0001" step="any"></label>
       <label class="f">หมวดใบเบิก<select id="d_cat">${CATS.map(c => `<option value="${c.key}" ${catOf(d) === c.key ? 'selected' : ''}>${c.short}</option>`).join('')}</select></label>
       <label class="f">แหล่งเบิก<select id="d_sup"><option value="main" ${d.supplier !== 'tam' ? 'selected' : ''}>คลังยา</option><option value="tam" ${d.supplier === 'tam' ? 'selected' : ''}>TAM (ไทยแอมดอน)</option></select></label>
       <div style="display:flex;flex-direction:column;gap:6px;justify-content:flex-end">
@@ -1569,6 +1579,7 @@ function drugModal(d){
       <div class="row end" style="grid-column:1/-1"><button type="button" class="btn" id="dmc">ยกเลิก</button><button class="btn pri">บันทึก</button></div>
     </form>`);
   $('#dmc', m).onclick = () => m.close();
+  linkUnit($('#d_pack', m), $('#d_unit', m), d.uom);
   $('#dm', m).onsubmit = async e => {
     e.preventDefault();
     try {
