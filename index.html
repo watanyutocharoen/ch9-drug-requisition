@@ -136,6 +136,12 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px 16px 30p
 .seg button:last-child{border-right:0}
 .seg button.on{background:var(--pri);color:#fff;font-weight:600}
 .seg button.on .sub{color:#dfe8f7}
+.catpick{display:flex;gap:10px;flex-wrap:wrap}
+.catpick button{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border:2px solid #c9d2e6;border-radius:12px;background:#fff;font:inherit;font-size:15px;font-weight:600;color:#5b6680;cursor:pointer}
+.catpick button .cb{width:18px;height:18px;border:2px solid #9aa6c2;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
+.catpick button.on{border-color:#5b7a1e;background:#f3f7ea;color:#2f4410}
+.catpick button.on .cb{background:#5b7a1e;border-color:#5b7a1e}
+.catpick button.on .cb::after{content:'✓'}
 .steps{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;margin:6px 0 2px}
 .steps span{padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
 .steps span.on{background:var(--olive-soft);color:var(--olive-d);font-weight:600}
@@ -259,16 +265,15 @@ const CATS = [
   {key:'liquid', title:'ใบเบิกยาครีม / ยาฉีด / ยาน้ำ', short:'ยาครีม/ฉีด/น้ำ'},
   {key:'tablet', title:'ใบเบิกยาเม็ด', short:'ยาเม็ด'},
 ];
-const KINDS = [
-  {key:'all', short:'รวมทุกหมวด', desc:'เวชภัณฑ์ + ยาครีม/ฉีด/น้ำ + ยาเม็ด ในรอบเดียว'},
-  {key:'mon', short:'รอบจันทร์', desc:'เวชภัณฑ์ + ยาครีม/ยาฉีด/ยาน้ำ'},
-  {key:'thu', short:'รอบพฤหัส', desc:'ยาเม็ด'},
-];
-const kindOf = k => KINDS.find(x => x.key === (k || 'all')) || KINDS[0];
+// ชนิดรอบ = หมวดที่เบิกในรอบนั้น เช่น 'supply+liquid' · 'all' = ทุกหมวด · รองรับค่าเก่า mon/thu
+const kindCats = k => !k || k === 'all' ? CATS.map(c => c.key) : k === 'mon' ? ['supply', 'liquid'] : k === 'thu' ? ['tablet'] : String(k).split('+');
+const kindKey = set => { const a = CATS.map(c => c.key).filter(k => set.has(k)); return a.length === CATS.length ? 'all' : a.join('+'); };
+const kindOf = k => { const ks = kindCats(k); return {short: ks.length === CATS.length ? 'รวมทุกหมวด' : 'เบิก ' + ks.map(x => CATS.find(c => c.key === x)?.short || x).join(' + '), desc: ''}; };
+const kindsOverlap = (a, b) => kindCats(a).some(x => kindCats(b).includes(x));
 const guessCat = c => { const a = c.charAt(3), b = c.charAt(4); return a && 'LOS'.includes(a) && b === 'T' ? 'tablet' : a && 'LOS'.includes(a) && b && 'ILCD'.includes(b) ? 'liquid' : 'supply'; };
 const catOf = g => g.cat || guessCat(g.code || '');
-const inKind = (kind, cat) => !kind || kind === 'all' || (kind === 'thu' ? cat === 'tablet' : cat !== 'tablet');
-const kindChip = k => k && k !== 'all' ? ` <span class="chip ${k === 'mon' ? 'tam' : 'buy'}">${kindOf(k).short} · ${kindOf(k).desc}</span>` : '';
+const inKind = (kind, cat) => kindCats(kind).includes(cat);
+const kindChip = k => ` <span class="chip ${k && k !== 'all' ? 'tam' : 'buy'}">${kindOf(k).short}</span>`;
 const FORMS = [
   {key:'main', sup:'main', buy:false, title:'ใบเบิกยา / เวชภัณฑ์', from:'เภสัชกรรม (คลังยา/เวชภัณฑ์)', short:'คลังยา'},
   {key:'mainbuy', sup:'main', buy:true, title:'ใบเบิกยา / เวชภัณฑ์ (ขอซื้อ)', from:'เภสัชกรรม (คลังยา/เวชภัณฑ์)', short:'คลังยา-ขอซื้อ'},
@@ -301,7 +306,7 @@ const ls = { get(k){ try { return localStorage.getItem(k); } catch { return null
 async function sha256(s){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join(''); }
 const pwHash = (id, pw) => sha256('ch9sup|' + id + '|' + pw);
 function toast(msg, bad){ const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), bad ? 5000 : 2600); }
-const ERR = {
+const ERR = {no_kind: 'ยังไม่ได้เลือกหมวดที่จะเบิก', 
   auth:'หมดเวลาการเข้าระบบ กรุณาเข้าใหม่', forbidden:'ไม่มีสิทธิ์ทำรายการนี้', bad_status:'สถานะรอบเบิกเปลี่ยนไปแล้ว ลองรีเฟรชหน้า',
   bad_pw:'รหัสผ่านไม่ถูกต้อง', no_user:'ไม่พบรหัสพนักงานนี้', no_access:'บัญชีนี้ยังไม่ได้รับสิทธิ์ใช้ระบบเบิกยา ติดต่อผู้ดูแลระบบ', locked:'ใส่รหัสผิดหลายครั้ง ถูกล็อก 10 นาที', last_admin:'ต้องมีผู้ดูแลระบบอย่างน้อย 1 คน',
   bad_qty:'จำนวนไม่ถูกต้อง', in_round:'รายการนี้ถูกรวมในรอบเบิกแล้ว ลบไม่ได้', network:'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ต',
@@ -503,7 +508,7 @@ function roundsTab(room, d){
     <div class="row">
       <div class="grow"><h3 style="margin:0">รอบเบิกประจำสัปดาห์</h3>
         <div class="sub">เบิกตามยอดจ่ายจาก Centrix · เศษ ≥ 60% ของหน่วยคลังปัดขึ้น · ไม่ถึงยกไปรอบหน้า · ยอดยกมา ${d.carry.length} รายการ · ยอดใช้ย้อนหลังในระบบ ${d.periods.length} สัปดาห์</div></div>
-      ${opens.map(o => `<a class="btn pri" href="#/round/${o.id}">เปิดรอบ #${o.id}${o.kind && o.kind !== 'all' ? ' ' + kindOf(o.kind).short : ''} ที่รอตรวจ</a>`).join('')}
+      ${opens.map(o => `<a class="btn pri" href="#/round/${o.id}">เปิดรอบ #${o.id} ${kindOf(o.kind).short} ที่รอตรวจ</a>`).join('')}
     </div>
     ${waitRecv.length ? `<div class="note" style="margin-top:12px">มี ${waitRecv.length} รอบที่อนุมัติแล้ว รอยืนยันรับยา</div>` : ''}
   </div>
@@ -511,7 +516,7 @@ function roundsTab(room, d){
     ${d.rounds.length ? `<div class="tw" style="border:0;max-height:none"><table class="t">
       <thead><tr><th>รอบ</th><th>ช่วงยอดจ่าย</th><th>วันที่เบิก</th><th class="n">รายการที่เบิก</th><th>สถานะ</th><th class="hide-m">สร้างโดย</th><th class="hide-m">อนุมัติโดย</th></tr></thead>
       <tbody>${d.rounds.map(r => `<tr class="clickrow" onclick="go('#/round/${r.id}')">
-        <td><b>#${r.id}</b>${r.kind && r.kind !== 'all' ? `<div class="sub">${kindOf(r.kind).short} · ${kindOf(r.kind).desc}</div>` : ''}</td><td>${thDate(r.period_start)} – ${thDate(r.period_end)}</td><td>${thDate(r.req_date)}</td>
+        <td><b>#${r.id}</b><div class="sub">${kindOf(r.kind).short}</div></td><td>${thDate(r.period_start)} – ${thDate(r.period_end)}</td><td>${thDate(r.req_date)}</td>
         <td class="n">${r.n_items}</td><td><span class="chip st-${r.status}">${ST_TH[r.status]}</span></td>
         <td class="hide-m">${esc(who(r.created_by))}</td><td class="hide-m">${esc(who(r.approved_by))}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">ยังไม่มีรอบเบิก</div>'}
@@ -847,7 +852,7 @@ function parseCentrix(wb, fileName, includeSupply){
 // ---------- สร้างรอบเบิก / นำเข้ายอดใช้ย้อนหลัง (หลายไฟล์) ----------
 async function newRoundView(roomHint){
   if (!can('pharm')) return ['<div class="card">เฉพาะเจ้าหน้าที่ Substock และผู้ดูแลระบบ</div>'];
-  S.cache.nr = {entries: [], roomHint: roomHint || '', mode: 'round', rd: {}, kind: 'all'};
+  S.cache.nr = {entries: [], roomHint: roomHint || '', mode: 'round', rd: {}, kind: '', pick: new Set()};
   return [`
   <div class="row" style="margin-bottom:10px"><a href="#/">← กลับ</a></div>
   <div class="card">
@@ -855,12 +860,11 @@ async function newRoundView(roomHint){
     <div class="sub">เลือกได้หลายไฟล์พร้อมกัน ระบบดูชื่อ Store ในไฟล์แล้วจับเข้าห้องให้เอง · ใช้รายงาน <b>Dispensing Summary (All Store)</b></div>
     <div class="row" style="margin-top:12px">
       <div class="seg" id="nm"><button class="on" data-m="round">สร้างรอบเบิก</button><button data-m="hist">นำเข้าเป็นยอดใช้ย้อนหลัง (ไม่สร้างรอบเบิก)</button></div>
-      <label class="row" style="font-size:14px"><input type="checkbox" id="nsup" checked> รวมเวชภัณฑ์ (MEDSUPPLY) <span class="sub">— เอาติ๊กออกถ้ารอบนี้เบิกเวชภัณฑ์ไปแล้ว (เลือกก่อนอัปโหลดไฟล์)</span></label>
     </div>
     <div class="drop" id="dz"><input type="file" id="nf" multiple accept=".xls,.xlsx,.csv"><div><b>ลากไฟล์มาวางที่นี่</b> หรือ <u>กดเลือกไฟล์</u></div><div class="sub">.xls / .xlsx จาก Centrix · ห้องละไฟล์ หรือไฟล์เดียวหลายห้องก็ได้</div></div>
-    <div id="nkw" style="margin-top:12px"><div class="sub" style="margin-bottom:6px">ชนิดรอบเบิก</div>
-      <div class="seg" id="nk">${KINDS.map((k, i) => `<button class="${i ? '' : 'on'}" data-k="${k.key}"><b>${k.short}</b> <span class="sub">${k.desc}</span></button>`).join('')}</div>
-      <div class="sub" style="margin-top:6px">ปกติ: วันจันทร์เบิกเวชภัณฑ์ + ยาครีม/ยาฉีด/ยาน้ำ · วันพฤหัสเบิกยาเม็ด · ห้องเดียวกันเปิดรอบจันทร์กับรอบพฤหัสพร้อมกันได้</div></div>
+    <div id="nkw" style="margin-top:14px"><div style="font-weight:600;margin-bottom:6px">เลือกหมวดที่จะเบิกรอบนี้ <span class="sub" style="font-weight:400">(กดเลือกได้หลายหมวด · ต้องเลือกก่อนสร้างรอบ)</span></div>
+      <div class="catpick" id="nk">${CATS.map(c => `<button type="button" data-k="${c.key}"><span class="cb"></span>${c.short}</button>`).join('')}</div>
+      <div class="sub" style="margin-top:6px">ปกติ: วันจันทร์ = เวชภัณฑ์ + ยาครีม/ฉีด/น้ำ · วันพฤหัส = ยาเม็ด · หมวดที่ไม่ได้เลือกจะไม่เข้ารอบ แต่ยอดใช้ยังเก็บเป็นประวัติ · ห้องเดียวกันเปิดรอบคนละหมวดพร้อมกันได้</div></div>
     <div class="row" style="margin-top:10px" id="nrdw"><label class="f">วันที่เบิก (บนใบเบิก) <span class="sub">วว/ดด/ปปปป พ.ศ.</span>${dateBox('id="rd"', isoDate(new Date()), 150)}</label></div>
     <div class="note" id="nmh" style="margin-top:10px">โหมดสร้างรอบเบิก: ระบบคิดยอดเบิกจากยอดจ่าย + ยอดยกมา แล้วสร้างรอบให้ Substock ตรวจและอนุมัติ ห้องละ 1 รอบ</div>
   </div>
@@ -885,7 +889,7 @@ function bindNewRound(){
     const errs = [];
     for (const f of files){
       try {
-        const parts = parseCentrix(await readBook(f), f.name, $('#nsup').checked);
+        const parts = parseCentrix(await readBook(f), f.name, true);
         for (const p of parts){
           const room = (S.allRooms.find(r => r.centrix_store && r.centrix_store === p.store) || {}).code || (parts.length === 1 && st.roomHint) || '';
           st.entries.push({...p, room});
@@ -896,9 +900,11 @@ function bindNewRound(){
     st.errs = errs;
     await drawEntries();
   };
-  $$('#nk button').forEach(b => b.onclick = () => { st.kind = b.dataset.k; $$('#nk button').forEach(x => x.classList.toggle('on', x === b)); drawEntries(); });
+  $$('#nk button').forEach(b => b.onclick = () => {
+    const k = b.dataset.k; st.pick.has(k) ? st.pick.delete(k) : st.pick.add(k);
+    b.classList.toggle('on', st.pick.has(k)); st.kind = st.pick.size ? kindKey(st.pick) : ''; drawEntries();
+  });
   $('#nf').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
-  $('#nsup').onchange = () => { if (st.entries.length){ st.entries = []; st.errs = []; drawEntries(); toast('เปลี่ยนการรวมเวชภัณฑ์แล้ว — เลือกไฟล์ใหม่อีกครั้ง'); } };
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); addFiles([...e.dataTransfer.files]); });
@@ -931,12 +937,12 @@ async function drawEntries(){
     const rd = e.room ? st.rd[e.room] : null, warn = [];
     let calc = null;
     if (rd && st.mode === 'round'){
-      calc = nrCalc(e, rd, st.kind);
-      const open = rd.rounds.find(r => r.status === 'submitted' && (st.kind === 'all' || !r.kind || r.kind === 'all' || r.kind === st.kind));
+      calc = st.kind ? nrCalc(e, rd, st.kind) : null;
+      const open = st.kind && rd.rounds.find(r => r.status === 'submitted' && kindsOverlap(r.kind, st.kind));
       if (open) warn.push(`ห้องนี้มีรอบ #${open.id} รอตรวจอยู่ ต้องอนุมัติหรือยกเลิกก่อน`);
       if (st.entries.filter(x => x.room === e.room).length > 1) warn.push('มีมากกว่า 1 ไฟล์ที่เป็นห้องนี้');
     }
-    if (rd && e.from && e.to && rd.rounds.some(x => x.status !== 'cancelled' && ymd(x.period_start) === e.from && ymd(x.period_end) === e.to && (st.mode !== 'round' || st.kind === 'all' || !x.kind || x.kind === 'all' || x.kind === st.kind))) warn.push('สัปดาห์นี้ของห้องนี้มีรอบเบิกแล้ว');
+    if (rd && e.from && e.to && rd.rounds.some(x => x.status !== 'cancelled' && ymd(x.period_start) === e.from && ymd(x.period_end) === e.to && (st.mode !== 'round' || !st.kind || kindsOverlap(x.kind, st.kind)))) warn.push('สัปดาห์นี้ของห้องนี้มีรอบเบิกแล้ว');
     if (!e.room) warn.push(`ไม่รู้ว่าเป็นห้องไหน${e.store ? ` (Store "${e.store}")` : ''} — เลือกห้อง`);
     if (!e.from || !e.to) warn.push('ใส่ช่วงวันที่ของยอดจ่าย');
     e.ok = !warn.length;
@@ -966,7 +972,7 @@ async function drawEntries(){
   </div>
   ${unkHtml}
   <div class="card"><div class="row"><span class="grow sub">${allOk ? '' : 'แก้รายการที่มีเครื่องหมายสีแดงก่อน'}</span>
-    <button class="btn pri" id="nsub" ${allOk ? '' : 'disabled'}>${st.mode === 'round' ? `สร้าง${kindOf(st.kind).short === 'รวมทุกหมวด' ? 'รอบเบิก' : kindOf(st.kind).short} ${st.entries.length} ห้อง →` : `บันทึกยอดใช้ย้อนหลัง ${st.entries.length} ชุด`}</button></div>
+    <button class="btn pri" id="nsub" ${allOk && (st.mode !== 'round' || st.kind) ? '' : 'disabled'}>${st.mode === 'round' ? (st.kind ? `สร้างรอบ${kindOf(st.kind).short} ${st.entries.length} ห้อง →` : 'เลือกหมวดที่จะเบิกก่อน') : `บันทึกยอดใช้ย้อนหลัง ${st.entries.length} ชุด`}</button></div>
     <div id="nres"></div></div>`;
   $$('#neb [data-f]').forEach(inp => inp.onchange = async () => {
     const e = st.entries[+inp.dataset.i];

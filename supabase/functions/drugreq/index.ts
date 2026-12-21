@@ -267,7 +267,17 @@ function guessCat(c: string) {
   if ('LOS'.includes(a) && a && 'ILCD'.includes(b) && b) return 'liquid';
   return 'supply';
 }
-const inKind = (kind: string, cat: string) => kind === 'all' || (kind === 'thu' ? cat === 'tablet' : cat !== 'tablet');
+// ชนิดรอบ = หมวดที่เบิก: 'all' | 'supply+liquid' | 'tablet' ... (ค่าเก่า mon = supply+liquid, thu = tablet)
+const ALLCATS = ['supply', 'liquid', 'tablet'];
+const kindCats = (k: string) => !k || k === 'all' ? ALLCATS : k === 'mon' ? ['supply', 'liquid'] : k === 'thu' ? ['tablet'] : String(k).split('+');
+const inKind = (kind: string, cat: string) => kindCats(kind).includes(cat);
+const kindsOverlap = (a: string, b: string) => kindCats(a).some(x => kindCats(b).includes(x));
+function normKind(v: unknown) {
+  const set = new Set(kindCats(String(v || '')).filter(x => ALLCATS.includes(x)));
+  if (!set.size) fail('no_kind');
+  const a = ALLCATS.filter(x => set.has(x));
+  return a.length === ALLCATS.length ? 'all' : a.join('+');
+}
 async function createRound(me: Me, req: any) {
   need(me, 'pharm');
   const room = String(req.room || '');
@@ -276,16 +286,15 @@ async function createRound(me: Me, req: any) {
     await q`select pg_advisory_xact_lock(hashtext('fs_room_' || ${room}))`;
     const rm = await q`select code from fs_rooms where code=${room} and active`;
     if (!rm.length) fail('bad_room');
-    const kind = ['mon', 'thu'].includes(req.kind) ? String(req.kind) : 'all';
-    // รอบจันทร์ (เวชภัณฑ์+ยาครีม/ฉีด/น้ำ) กับรอบพฤหัส (ยาเม็ด) เปิดพร้อมกันได้ แต่ชนิดเดียวกันหรือรอบรวมเปิดซ้อนไม่ได้
-    const overlap = kind === 'all' ? q`true` : q`kind in ('all', ${kind})`;
-    const open = await q`select id from fs_rounds where room=${room} and status='submitted' and ${overlap}`;
+    const kind = normKind(req.kind);
+    // รอบคนละหมวดเปิดพร้อมกันได้ แต่หมวดซ้อนกันเปิดซ้ำไม่ได้
+    const open = (await q`select id, kind from fs_rounds where room=${room} and status='submitted'`).filter((o: any) => kindsOverlap(o.kind, kind));
     if (open.length) fail('open_round:' + open[0].id);
     let usageTaken = false;
     if (ps && pe) {
       const dup = await q`select r.id, r.kind from fs_usage u join fs_rounds r on r.id=u.round_id
                           where u.room=${room} and u.period_start=${ps} and u.period_end=${pe} and r.status <> 'cancelled' limit 1`;
-      if (dup.length && (kind === 'all' || dup[0].kind === 'all' || dup[0].kind === kind)) fail('period_has_round:' + dup[0].id);
+      if (dup.length && kindsOverlap(dup[0].kind, kind)) fail('period_has_round:' + dup[0].id);
       usageTaken = dup.length > 0; // ช่วงนี้อีกชนิดเก็บยอดใช้ไว้แล้ว ไม่ต้องเขียนทับ
     }
 
@@ -295,7 +304,7 @@ async function createRound(me: Me, req: any) {
     for (const d of await q`select code, pack::float8 pack, skip_req, cat from fs_drugs`) {
       drugs.set(d.code, d.pack > 0 ? d.pack : 1);
       if (d.skip_req) bycase.add(d.code);
-      if (d.skip_req || (kind !== 'all' && !inKind(kind, d.cat || guessCat(d.code)))) skip.add(d.code);
+      if (d.skip_req || !inKind(kind, d.cat || guessCat(d.code))) skip.add(d.code);
     }
     const carry = new Map<string, number>();
     for (const r of await q`select code, qty::float8 qty from fs_carry where room=${room} and qty <> 0`) carry.set(r.code, r.qty);
